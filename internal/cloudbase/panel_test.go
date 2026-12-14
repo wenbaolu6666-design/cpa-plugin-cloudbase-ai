@@ -47,7 +47,9 @@ func TestManagementRegistration(t *testing.T) {
 	if !ok {
 		t.Fatalf("registration type = %T", result)
 	}
-	if len(reg.Routes) != 1 || reg.Routes[0].Method != http.MethodGet || reg.Routes[0].Path != "/v0/management/cloudbase-ai/api/state" {
+	if len(reg.Routes) != 2 ||
+		reg.Routes[0].Method != http.MethodGet || reg.Routes[0].Path != "/v0/management/cloudbase-ai/api/state" ||
+		reg.Routes[1].Method != http.MethodPost || reg.Routes[1].Path != "/v0/management/cloudbase-ai/api/official-usage" {
 		t.Fatalf("routes = %#v", reg.Routes)
 	}
 	if len(reg.Resources) != 1 || reg.Resources[0].Path != "/panel" || reg.Resources[0].Menu != "云开发 AI 资源包" {
@@ -227,7 +229,8 @@ func TestManagementRegistrationUsesHostBasePath(t *testing.T) {
 		t.Fatalf("management register: %v", err)
 	}
 	reg := result.(pluginapi.ManagementRegistrationResponse)
-	if len(reg.Routes) != 1 || reg.Routes[0].Path != "/v8/management/cloudbase-ai/api/state" {
+	if len(reg.Routes) != 2 || reg.Routes[0].Path != "/v8/management/cloudbase-ai/api/state" ||
+		reg.Routes[1].Path != "/v8/management/cloudbase-ai/api/official-usage" {
 		t.Fatalf("routes = %#v", reg.Routes)
 	}
 	oldPath := managementCall(t, p, http.MethodGet, "/v0/management/cloudbase-ai/api/state")
@@ -240,5 +243,29 @@ func TestManagementRegistrationUsesHostBasePath(t *testing.T) {
 	}
 	if !strings.Contains(string(panel.Body), "/v8/management/cloudbase-ai/api/state") {
 		t.Fatal("panel HTML did not receive the host-selected management state path")
+	}
+	if !strings.Contains(string(panel.Body), "/v8/management/cloudbase-ai/api/official-usage") {
+		t.Fatal("panel HTML did not receive the host-selected official usage path")
+	}
+}
+
+func TestPanelStateOfficialUsageDoesNotExposeSecrets(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.EnvID = "prod-panel123"
+	cfg.APIKey = "panel-secret-key-123"
+	cfg.OfficialUsageEnabled = true
+	cfg.OfficialUsageSecretID = "AKIDpanel-usage-id"
+	cfg.OfficialUsageSecretKey = "panel-usage-secret-key"
+	cfg.OfficialUsageRegion = "ap-shanghai"
+	p := configuredPlugin(t, cfg, nil)
+	state := p.buildPanelState()
+	if !state.OfficialUsage.Enabled || !state.OfficialUsage.Configured || !state.OfficialUsage.CanQuery {
+		t.Fatalf("official usage state = %#v", state.OfficialUsage)
+	}
+	body, _ := json.Marshal(state)
+	for _, secret := range []string{"AKIDpanel-usage-id", "panel-usage-secret-key"} {
+		if strings.Contains(string(body), secret) {
+			t.Fatalf("panel state leaked official usage credential %q", secret)
+		}
 	}
 }

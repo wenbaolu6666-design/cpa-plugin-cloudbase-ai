@@ -80,15 +80,28 @@ type panelPackState struct {
 	QuotaNote      string `json:"quota_note"`
 }
 
+type panelOfficialUsageState struct {
+	Enabled      bool                 `json:"enabled"`
+	Configured   bool                 `json:"configured"`
+	CanQuery     bool                 `json:"can_query"`
+	Region       string               `json:"region"`
+	HasSecretID  bool                 `json:"has_secret_id"`
+	HasSecretKey bool                 `json:"has_secret_key"`
+	HasWxAppID   bool                 `json:"has_wx_app_id"`
+	Error        string               `json:"error,omitempty"`
+	Result       *OfficialUsageResult `json:"result,omitempty"`
+}
+
 type panelState struct {
-	GeneratedAt string               `json:"generated_at"`
-	Config      panelConfigState     `json:"config"`
-	Models      []panelModelState    `json:"models"`
-	Phases      []panelPhaseState    `json:"phases"`
-	Governance  panelGovernanceState `json:"governance"`
-	Pack        panelPackState       `json:"pack"`
-	Usage       usageSnapshot        `json:"usage"`
-	Links       map[string]string    `json:"links"`
+	GeneratedAt   string                  `json:"generated_at"`
+	Config        panelConfigState        `json:"config"`
+	Models        []panelModelState       `json:"models"`
+	Phases        []panelPhaseState       `json:"phases"`
+	Governance    panelGovernanceState    `json:"governance"`
+	Pack          panelPackState          `json:"pack"`
+	Usage         usageSnapshot           `json:"usage"`
+	OfficialUsage panelOfficialUsageState `json:"official_usage"`
+	Links         map[string]string       `json:"links"`
 }
 
 func (p *Plugin) handleManagementRegister(raw []byte) (any, error) {
@@ -105,6 +118,11 @@ func (p *Plugin) handleManagementRegister(raw []byte) (any, error) {
 				Method:      http.MethodGet,
 				Path:        managementBase + "/" + ProviderID + "/api/state",
 				Description: "CloudBase AI resource-pack summary, model catalog and local plugin usage",
+			},
+			{
+				Method:      http.MethodPost,
+				Path:        managementBase + "/" + ProviderID + "/api/official-usage",
+				Description: "Query optional Tencent Cloud AI token and resource-point usage on demand",
 			},
 		},
 		Resources: []pluginapi.ResourceRoute{
@@ -130,6 +148,8 @@ func (p *Plugin) handleManagementHandle(raw []byte) (any, error) {
 	managementBase, resourceBase := p.paths()
 	statePathRaw := strings.TrimRight(managementBase, "/") + "/" + ProviderID + "/api/state"
 	statePath := strings.ToLower(statePathRaw)
+	officialUsagePathRaw := strings.TrimRight(managementBase, "/") + "/" + ProviderID + "/api/official-usage"
+	officialUsagePath := strings.ToLower(officialUsagePathRaw)
 	panelPath := strings.ToLower(strings.TrimRight(resourceBase, "/") + "/panel")
 	switch path {
 	case statePath:
@@ -137,6 +157,11 @@ func (p *Plugin) handleManagementHandle(raw []byte) (any, error) {
 			return jsonManagementResponse(http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"}), nil
 		}
 		return p.handlePanelState()
+	case officialUsagePath:
+		if !strings.EqualFold(req.Method, http.MethodPost) {
+			return jsonManagementResponse(http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"}), nil
+		}
+		return p.handleOfficialUsageQuery(req.Body)
 	case panelPath:
 		if !strings.EqualFold(req.Method, http.MethodGet) {
 			return jsonManagementResponse(http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"}), nil
@@ -147,11 +172,33 @@ func (p *Plugin) handleManagementHandle(raw []byte) (any, error) {
 		headers.Set("X-Content-Type-Options", "nosniff")
 		headers.Set("Referrer-Policy", "no-referrer")
 		headers.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'")
-		body := strings.ReplaceAll(string(panelHTML), "/v0/management/cloudbase-ai/api/state", statePathRaw)
+		body := string(panelHTML)
+		body = strings.ReplaceAll(body, "/v0/management/cloudbase-ai/api/state", statePathRaw)
+		body = strings.ReplaceAll(body, "/v0/management/cloudbase-ai/api/official-usage", officialUsagePathRaw)
 		return pluginapi.ManagementResponse{StatusCode: http.StatusOK, Headers: headers, Body: []byte(body)}, nil
 	default:
 		return jsonManagementResponse(http.StatusNotFound, map[string]any{"error": "not found"}), nil
 	}
+}
+
+func (p *Plugin) handleOfficialUsageQuery(raw []byte) (any, error) {
+	var body struct {
+		Days int `json:"days"`
+	}
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &body); err != nil {
+			return jsonManagementResponse(http.StatusBadRequest, map[string]any{"error": "invalid JSON body"}), nil
+		}
+	}
+	result, pluginErr := p.queryOfficialUsage(body.Days)
+	if pluginErr != nil {
+		status := pluginErr.HTTPStatus
+		if status < 400 || status > 599 {
+			status = http.StatusBadGateway
+		}
+		return jsonManagementResponse(status, map[string]any{"error": pluginErr.Message, "code": pluginErr.Code}), nil
+	}
+	return jsonManagementResponse(http.StatusOK, map[string]any{"result": result}), nil
 }
 
 func (p *Plugin) handlePanelState() (any, error) {
@@ -209,6 +256,28 @@ func (p *Plugin) buildPanelState() panelState {
 			configState.Error = "尚未配置 api_key 或 access_token"
 		} else {
 			configState.Error = "尚未配置有效的 env_id 或 base_url"
+		}
+	}
+
+	officialUsage := panelOfficialUsageState{
+		Enabled:      cfg.OfficialUsageEnabled,
+		Configured:   cfg.OfficialUsageSecretID != "" && cfg.OfficialUsageSecretKey != "",
+		Region:       cfg.OfficialUsageRegion,
+		HasSecretID:  cfg.OfficialUsageSecretID != "",
+		HasSecretKey: cfg.OfficialUsageSecretKey != "",
+		HasWxAppID:   cfg.OfficialUsageWxAppID != "",
+		Result:       p.officialUsageSnapshot(),
+	}
+	if officialUsage.Enabled {
+		switch {
+		case !officialUsage.Configured:
+			officialUsage.Error = "已启用官方用量查询，但缺少 official_usage_secret_id 或 official_usage_secret_key"
+		case validateEnvID(cfg.EnvID) != nil:
+			officialUsage.Error = "官方用量查询需要有效的 env_id"
+		case validateUsageRegion(cfg.OfficialUsageRegion) != nil:
+			officialUsage.Error = "official_usage_region 格式无效"
+		default:
+			officialUsage.CanQuery = true
 		}
 	}
 
@@ -282,13 +351,14 @@ func (p *Plugin) buildPanelState() panelState {
 	}
 
 	return panelState{
-		GeneratedAt: now.Format(time.RFC3339),
-		Config:      configState,
-		Models:      models,
-		Phases:      phases,
-		Governance:  governance,
-		Pack:        pack,
-		Usage:       p.stats.snapshot(),
+		GeneratedAt:   now.Format(time.RFC3339),
+		Config:        configState,
+		Models:        models,
+		Phases:        phases,
+		Governance:    governance,
+		Pack:          pack,
+		Usage:         p.stats.snapshot(),
+		OfficialUsage: officialUsage,
 		Links: map[string]string{
 			"api_key":    "https://tcb.cloud.tencent.com/dev#/env/apikey",
 			"usage":      "https://tcb.cloud.tencent.com/dev#/ai?tab=model-usage",

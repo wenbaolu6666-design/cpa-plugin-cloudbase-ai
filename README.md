@@ -35,6 +35,7 @@
 | `executor` | 调用 `https://{env_id}.api.tcloudbasegateway.com/v1/ai/cloudbase/chat/completions`，支持非流式与 SSE 流式 |
 | `management_api` | 提供受保护的状态接口 `/v0/management/cloudbase-ai/api/state` 与静态面板 `/v0/resource/plugins/cloudbase-ai/panel` |
 | 本地统计 | 记录本次插件加载期间的请求数、成功率与上游 `usage` Token；不伪造官方资源包余额 |
+| 官方用量（可选） | 配置只读 CAM 子账号 SecretId/SecretKey 后，可在面板按需查询腾讯云 AI Token 监控采样合计与计费周期资源点用量；默认关闭且不会自动调用 |
 
 Responses 与 Anthropic Messages 由 CPA 内核转换到插件声明的 `chat-completions` 协议。
 
@@ -85,6 +86,11 @@ Responses 与 Anthropic Messages 由 CPA 内核转换到插件声明的 `chat-co
 | `base_url` | 空 | 可选自定义网关根地址；默认仅允许官方 CloudBase 网关（`*.api.tcloudbasegateway.com` 等）且必须使用 HTTPS，非默认端口会被拒绝 |
 | `allow_custom_base_url` | `false` | 高级选项：显式允许非官方 `base_url`，或在回环地址使用 HTTP 做本机模拟测试；开启后请确认目标可信 |
 | `request_timeout_seconds` | `600` | 单次上游请求超时秒数 |
+| `official_usage_enabled` | `false` | 可选：启用腾讯云官方用量查询；仅在面板点击“查询”时调用，不会后台自动请求 |
+| `official_usage_secret_id` | 空 | 可选：腾讯云只读 CAM 子账号 SecretId，仅授予下方最小权限策略中的 3 个 TCB 只读 action |
+| `official_usage_secret_key` | 空 | 可选：上述子账号对应的 SecretKey；不要填写主账号密钥 |
+| `official_usage_region` | `ap-shanghai` | 目标云开发环境地域，必须与实际环境一致，例如 `ap-shanghai`、`ap-guangzhou`、`ap-beijing` |
+| `official_usage_wx_app_id` | 空 | 可选：微信云开发环境的小程序 AppID；`DescribeCurveData` 的微信环境可能要求传入 |
 
 获取 API Key 后，还需要：
 
@@ -101,8 +107,44 @@ Responses 与 Anthropic Messages 由 CPA 内核转换到插件声明的 `chat-co
 - 当前接入 CPA 的文本模型与规格
 - 本次插件加载期间的请求数、成功/失败和 Token 统计
 - 配置状态、脱敏凭据状态与官方控制台跳转链接
+- 可选「官方用量」区域：点击“查询近 7 天 / 30 天”后展示 AI Token 监控采样合计、Prompt/Completion Token、当前计费周期资源点抵扣与按量上报
 
 面板资源本身只返回静态 HTML，不包含 API Key、AccessToken 或配置值；所有状态数据都来自需要管理鉴权的 `/v0/management/cloudbase-ai/api/state`，且只返回凭据是否已配置的布尔状态。页面不会自动发起上游模型请求，也不会消耗额度。
+
+## 可选：腾讯云官方用量查询
+
+默认关闭。成长计划资源包的**剩余 Token/图片余额仍只能在云开发控制台查看**；本功能通过腾讯云 TCB API 查询两类辅助信息：
+
+- `DescribeCurveData`：`AITotalTokenNumPkg`、`AIPromptTokenNumPkg`、`AICompletionTokenNumPkg` 监控曲线，按采样点合计估算近 N 天已用 Token（准实时，最小粒度 5 分钟）。
+- `DescribeCreditsUsage` + `DescribeEnvAccountCircle`：当前计费周期的资源点套餐内抵扣、资源包抵扣、按量上报与历史周期用量（存在 T+1 对账延迟）。
+
+启用步骤：
+
+1. 在腾讯云 CAM 创建专用只读子账号，授予最小权限（将 Region、UIN、EnvId 替换为实际值）：
+
+```json
+{
+  "version": "2.0",
+  "statement": [
+    {
+      "effect": "allow",
+      "action": [
+        "tcb:DescribeCurveData",
+        "tcb:DescribeCreditsUsage",
+        "tcb:DescribeEnvAccountCircle"
+      ],
+      "resource": [
+        "qcs::tcb:ap-shanghai:uin/100000000000:env/your-env-id"
+      ]
+    }
+  ]
+}
+```
+
+2. 在插件配置中填写 `official_usage_enabled: true`、`official_usage_secret_id`、`official_usage_secret_key`、`official_usage_region`（微信云开发环境补 `official_usage_wx_app_id`）。
+3. 打开插件面板，点击「查询近 7 天」或「查询近 30 天」。插件不会在后台自动请求腾讯云 API。
+
+安全边界：SecretId/SecretKey 只用于向固定地址 `https://tcb.tencentcloudapi.com` 发送 TC3-HMAC-SHA256 签名请求；不跟随重定向，不写入状态接口或日志，错误信息会脱敏。Token 数值为监控采样合计估算，不等同于资源包剩余额度；资源点用量以腾讯云账单与控制台为准。
 
 ## 手动验证
 
@@ -139,6 +181,7 @@ node tools/panel.test.cjs
 ## 安全边界
 
 - API Key / AccessToken 只放在插件配置中，不写入面板 HTML、管理接口响应或日志；错误文本会主动脱敏。
+- 可选的官方用量 SecretId/SecretKey 同样只在显式点击查询时使用，固定请求 `tcb.tencentcloudapi.com`，不会透出到管理状态接口或错误详情。
 - 不跟随 HTTP 重定向，避免凭据跨主机泄露；`base_url` 默认仅允许官方 CloudBase 网关，非官方域名必须显式开启 `allow_custom_base_url`，且仅 HTTPS 或回环 HTTP 可用。
 - 不自动重试 429、认证失败或访问拒绝；上游返回的 `Retry-After` 仅作为错误提示透传。
 - 请求模型、路由模型保持带前缀的对外 ID；响应体 `model` 归一为实际上游基础模型，便于 CPA 用量统计区分真实模型。

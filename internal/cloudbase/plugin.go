@@ -23,7 +23,7 @@ const (
 )
 
 // Version is overridden at build time through -ldflags -X.
-var Version = "0.1.0"
+var Version = "0.1.1"
 
 // HostCallFunc invokes a CPA host callback and returns its raw JSON envelope.
 type HostCallFunc func(method string, payload []byte) ([]byte, error)
@@ -72,6 +72,10 @@ type Plugin struct {
 	stats  *usageStats
 	nowFn  func() time.Time
 	client *http.Client
+
+	usageEndpoint   string
+	officialUsageMu sync.RWMutex
+	officialUsage   *OfficialUsageResult
 }
 
 func NewPlugin(hostCall HostCallFunc) *Plugin {
@@ -85,12 +89,13 @@ func NewPlugin(hostCall HostCallFunc) *Plugin {
 		transport = cloned
 	}
 	return &Plugin{
-		ctx:      ctx,
-		cancel:   cancel,
-		hostCall: hostCall,
-		cfg:      DefaultConfig(),
-		stats:    newUsageStats(),
-		nowFn:    time.Now,
+		ctx:           ctx,
+		cancel:        cancel,
+		hostCall:      hostCall,
+		cfg:           DefaultConfig(),
+		stats:         newUsageStats(),
+		nowFn:         time.Now,
+		usageEndpoint: tcbAPIEndpoint,
 		client: &http.Client{
 			Transport: transport,
 			CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -247,10 +252,18 @@ func (p *Plugin) reconfigure(raw []byte) error {
 	newToken, _ := cfg.Credential()
 	resetStats := old.EnvID != cfg.EnvID || old.BaseURL != cfg.BaseURL || old.Region != cfg.Region ||
 		old.ModelGroup != cfg.ModelGroup || old.ModelPrefix != cfg.ModelPrefix || oldToken != newToken
+	usageChanged := old.OfficialUsageEnabled != cfg.OfficialUsageEnabled ||
+		old.OfficialUsageSecretID != cfg.OfficialUsageSecretID ||
+		old.OfficialUsageSecretKey != cfg.OfficialUsageSecretKey ||
+		old.OfficialUsageRegion != cfg.OfficialUsageRegion ||
+		old.OfficialUsageWxAppID != cfg.OfficialUsageWxAppID
 	p.cfg = cfg
 	p.cfgMu.Unlock()
 	if resetStats {
 		p.stats.reset()
+	}
+	if usageChanged || old.EnvID != cfg.EnvID {
+		p.clearOfficialUsage()
 	}
 	p.setExcludedRules(nil)
 	return nil
@@ -341,6 +354,36 @@ func pluginConfigFields() []pluginapi.ConfigField {
 			Type:        pluginapi.ConfigFieldTypeInteger,
 			Default:     defaultTimeoutSeconds,
 			Description: "单次上游请求超时秒数，默认 600",
+		},
+		{
+			Name:        "official_usage_enabled",
+			Type:        pluginapi.ConfigFieldTypeBoolean,
+			Default:     false,
+			Description: "可选：启用腾讯云官方用量查询（需只读 SecretId/SecretKey；只在面板点击查询时调用，不会自动请求）",
+		},
+		{
+			Name:        "official_usage_secret_id",
+			Type:        pluginapi.ConfigFieldTypeString,
+			Default:     "",
+			Description: "腾讯云只读 CAM 子账号 SecretId（仅授予 tcb:DescribeCurveData / DescribeCreditsUsage / DescribeEnvAccountCircle）",
+		},
+		{
+			Name:        "official_usage_secret_key",
+			Type:        pluginapi.ConfigFieldTypeString,
+			Default:     "",
+			Description: "腾讯云只读 CAM 子账号 SecretKey（请使用最小权限子账号，不要使用主账号密钥）",
+		},
+		{
+			Name:        "official_usage_region",
+			Type:        pluginapi.ConfigFieldTypeString,
+			Default:     defaultUsageRegion,
+			Description: "云开发环境地域，必须与实际环境一致，如 ap-shanghai、ap-guangzhou、ap-beijing",
+		},
+		{
+			Name:        "official_usage_wx_app_id",
+			Type:        pluginapi.ConfigFieldTypeString,
+			Default:     "",
+			Description: "可选：微信云开发环境的小程序 AppID（DescribeCurveData 部分指标可能要求）",
 		},
 	}
 }

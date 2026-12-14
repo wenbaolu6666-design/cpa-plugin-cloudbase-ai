@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.1.1 - 2026-12-15
+
+### 本次更新
+
+- 新增可选的腾讯云官方用量查询：配置只读 CAM 子账号 SecretId/SecretKey 后，可在「云开发 AI 资源包」面板按需查询近 7 天或 30 天 AI Token 监控采样合计，以及当前计费周期资源点套餐内抵扣、资源包抵扣、按量上报和历史周期用量。
+- 使用 TC3-HMAC-SHA256 直连固定 `https://tcb.tencentcloudapi.com`，严格默认关闭、仅按钮触发，不后台自动请求；密钥不进入管理状态、日志或错误文本。
+- 新增配置：`official_usage_enabled`、`official_usage_secret_id`、`official_usage_secret_key`、`official_usage_region`、`official_usage_wx_app_id`。
+- 建议需要核对真实用量的用户升级到 `v0.1.1`；不启用可选用量查询的用户不受影响。
+
+### 说明
+
+- 成长计划资源包的剩余 Token/图片额度仍无公开 API，面板只展示监控采样估算与资源点用量；官方余额请以云开发控制台为准。
+
+## v0.1.1-test.20261215.1 - 2026-12-15
+
+- 测试构建：新增可选腾讯云官方用量查询与面板按钮，完成 TC3 签名向量、mock TCB API、错误脱敏与面板脚本测试；用于 v0.1.1 发布前验收。
+
 ## v0.1.0 - 2026-12-15
 
 ### 本次更新

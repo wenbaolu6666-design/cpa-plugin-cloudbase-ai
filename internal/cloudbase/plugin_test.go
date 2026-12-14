@@ -21,7 +21,12 @@ func configEnvelope(t *testing.T, cfg Config) []byte {
 		"model_group: " + cfg.ModelGroup + "\n" +
 		"model_prefix: " + cfg.ModelPrefix + "\n" +
 		"allow_custom_base_url: " + strconv.FormatBool(cfg.AllowCustomBaseURL || cfg.BaseURL != "") + "\n" +
-		"request_timeout_seconds: " + jsonNumber(cfg.RequestTimeoutSeconds) + "\n"
+		"request_timeout_seconds: " + jsonNumber(cfg.RequestTimeoutSeconds) + "\n" +
+		"official_usage_enabled: " + strconv.FormatBool(cfg.OfficialUsageEnabled) + "\n" +
+		"official_usage_secret_id: " + strconv.Quote(cfg.OfficialUsageSecretID) + "\n" +
+		"official_usage_secret_key: " + strconv.Quote(cfg.OfficialUsageSecretKey) + "\n" +
+		"official_usage_region: " + cfg.OfficialUsageRegion + "\n" +
+		"official_usage_wx_app_id: " + strconv.Quote(cfg.OfficialUsageWxAppID) + "\n"
 	for _, extra := range cfg.ExtraModels {
 		yaml += "extra_models: " + extra + "\n"
 	}

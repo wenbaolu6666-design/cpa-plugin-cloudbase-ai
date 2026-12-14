@@ -762,7 +762,7 @@ var (
 )
 
 func redactSecrets(text string, cfg Config) string {
-	for _, token := range []string{cfg.APIKey, cfg.AccessToken} {
+	for _, token := range []string{cfg.APIKey, cfg.AccessToken, cfg.OfficialUsageSecretID, cfg.OfficialUsageSecretKey} {
 		if token != "" {
 			text = strings.ReplaceAll(text, token, "[REDACTED]")
 		}

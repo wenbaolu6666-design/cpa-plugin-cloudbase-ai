@@ -191,6 +191,19 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:8px 0 0}
     <p class="note">仅统计当前插件加载期间的调用；插件重载或 CPA 重启后清零。Token 数取自上游响应 usage，不包含流式响应未返回 usage 的请求，也不代表官方资源包剩余量。</p>
   </section>
 
+  <section class="card" aria-labelledby="officialUsageTitle">
+    <div class="card-head"><h2 id="officialUsageTitle">官方用量（可选）</h2><span id="officialUsageBadge" class="badge neutral">未启用</span></div>
+    <p class="sub" style="margin:0 0 10px">按需调用腾讯云 API，查询近 N 天 AI Token 监控采样合计与当前计费周期资源点用量；不会自动请求，也不代表成长计划资源包剩余额度。</p>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <button id="officialUsage7Btn" class="btn" type="button">查询近 7 天</button>
+      <button id="officialUsage30Btn" class="btn" type="button">查询近 30 天</button>
+      <span id="officialUsageStatus" class="muted small"></span>
+    </div>
+    <div id="officialUsageError" class="alert error hidden" style="margin:12px 0 0"></div>
+    <div id="officialUsageResult" class="hidden" style="margin-top:12px"></div>
+    <p class="note">需在插件配置中显式开启 <code>official_usage_enabled</code> 并填写只读 CAM 子账号的 SecretId/SecretKey，授权 <code>tcb:DescribeCurveData</code>、<code>tcb:DescribeCreditsUsage</code>、<code>tcb:DescribeEnvAccountCircle</code>；Token 为监控采样合计估算，资源点明细存在 T+1 延迟，官方余额仍以云开发控制台为准。</p>
+  </section>
+
   <section class="card">
     <div class="card-head"><h2>插件配置</h2><span id="configBadge" class="badge neutral">—</span></div>
     <dl class="config-grid" id="configGrid"></dl>
@@ -367,6 +380,44 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:8px 0 0}
     });
   }
 
+  function requestOfficialUsage(days) {
+    var key = getKey();
+    if (key && !isPrintableASCIIKey(key)) {
+      showKeyBar('管理密钥只能包含可打印 ASCII 字符（不能含中文或换行）。', true);
+      return Promise.reject(new Error('管理密钥格式无效，请重新输入'));
+    }
+    if (key && key === rejectedKey) {
+      return Promise.reject(new Error('当前管理密钥已被 CPA 拒绝，已停止自动重试。请修改密钥后保存。'));
+    }
+    var headers = { 'Accept': 'application/json', 'Content-Type': 'application/json' };
+    if (key) {
+      headers['Authorization'] = 'Bearer ' + key;
+      headers['X-Management-Key'] = key;
+    }
+    return fetch('/v0/management/cloudbase-ai/api/official-usage', {
+      method: 'POST',
+      cache: 'no-store',
+      headers: headers,
+      body: JSON.stringify({ days: days })
+    }).then(function (res) {
+      if (res.status === 401 || res.status === 403) {
+        if (key) {
+          rejectedKey = key;
+          showKeyBar('管理密钥无效或已过期（HTTP ' + res.status + '），已停止自动重试。请核对后重新保存。', true);
+        } else {
+          showKeyBar('此 CPA 管理接口需要密钥（HTTP ' + res.status + '），请输入后保存。', true);
+        }
+        throw new Error('CPA 管理密钥无效 (HTTP ' + res.status + ')');
+      }
+      return res.text().then(function (text) {
+        var data = {};
+        try { data = text ? JSON.parse(text) : {}; } catch (_) {}
+        if (!res.ok) throw new Error(data.error || ('查询失败：HTTP ' + res.status));
+        return data.result || {};
+      });
+    });
+  }
+
   function renderGovernance(governance) {
     var badge = byId('govBadge');
     var summary = byId('govSummary');
@@ -521,6 +572,100 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:8px 0 0}
     }
   }
 
+  function formatDecimal(value) {
+    var number = Number(value || 0);
+    if (!isFinite(number)) return '0';
+    return number.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+  }
+
+  function renderOfficialUsage(usage) {
+    usage = usage || {};
+    var badge = byId('officialUsageBadge');
+    var btn7 = byId('officialUsage7Btn');
+    var btn30 = byId('officialUsage30Btn');
+    var status = byId('officialUsageStatus');
+    var errorNode = byId('officialUsageError');
+    var resultNode = byId('officialUsageResult');
+    var canQuery = Boolean(usage.enabled && usage.configured && usage.can_query);
+    if (canQuery) {
+      badge.textContent = '可查询';
+      badge.className = 'badge ok';
+    } else if (usage.enabled) {
+      badge.textContent = '待配置';
+      badge.className = 'badge warn';
+    } else {
+      badge.textContent = '未启用';
+      badge.className = 'badge neutral';
+    }
+    if (btn7) btn7.disabled = !canQuery;
+    if (btn30) btn30.disabled = !canQuery;
+    if (status) status.textContent = canQuery ? '点击按钮后才会调用腾讯云 API' : (usage.enabled ? (usage.error || '官方用量查询配置不完整') : '未启用官方用量查询（默认关闭）');
+    if (usage.enabled && usage.error && !usage.result) {
+      errorNode.textContent = usage.error;
+      errorNode.classList.remove('hidden');
+    } else {
+      errorNode.textContent = '';
+      errorNode.classList.add('hidden');
+    }
+    var result = usage.result;
+    if (!result) {
+      resultNode.innerHTML = '';
+      resultNode.classList.add('hidden');
+      return;
+    }
+    var metrics = [
+      ['AI Token 采样合计', formatNumber(result.total_tokens)],
+      ['Prompt Tokens', formatNumber(result.prompt_tokens)],
+      ['Completion Tokens', formatNumber(result.completion_tokens)],
+      ['资源点套餐内抵扣', formatDecimal(result.deduct_value)],
+      ['资源点资源包抵扣', formatDecimal(result.package_deduct_value)]
+    ];
+    var cards = metrics.map(function (item) {
+      return '<article class="metric"><span class="metric-label">' + escapeHtml(item[0]) + '</span><strong>' + escapeHtml(item[1]) + '</strong><small>' + escapeHtml(item[0].indexOf('Token') >= 0 ? '监控采样估算' : '当前计费周期') + '</small></article>';
+    }).join('');
+    var details = [
+      ['查询窗口', result.window_start + ' ~ ' + result.window_end + '（' + result.window_days + ' 天）'],
+      ['采样点数 / 周期', formatNumber(result.sample_count) + ' 点 / ' + formatNumber(result.period_seconds) + ' 秒'],
+      ['计费周期', (result.billing_start || '—') + ' ~ ' + (result.billing_end || '—')],
+      ['按量上报 / 历史周期', formatDecimal(result.report_value) + ' / ' + formatDecimal(result.history_deducted)],
+      ['查询时间', formatTime(result.queried_at)]
+    ];
+    var detailHtml = details.map(function (item) {
+      return '<div><dt>' + escapeHtml(item[0]) + '</dt><dd>' + escapeHtml(item[1]) + '</dd></div>';
+    }).join('');
+    resultNode.innerHTML = '<div class="grid five" style="margin-bottom:12px">' + cards + '</div><dl class="config-grid">' + detailHtml + '</dl>';
+    resultNode.classList.remove('hidden');
+  }
+
+  function runOfficialUsageQuery(days) {
+    var btn7 = byId('officialUsage7Btn');
+    var btn30 = byId('officialUsage30Btn');
+    var status = byId('officialUsageStatus');
+    var errorNode = byId('officialUsageError');
+    if (btn7) btn7.disabled = true;
+    if (btn30) btn30.disabled = true;
+    errorNode.textContent = '';
+    errorNode.classList.add('hidden');
+    status.textContent = '正在查询腾讯云 API…';
+    requestOfficialUsage(days).then(function (result) {
+      if (currentState) {
+        currentState.official_usage = currentState.official_usage || {};
+        currentState.official_usage.result = result;
+        currentState.official_usage.can_query = true;
+        currentState.official_usage.error = '';
+        renderOfficialUsage(currentState.official_usage);
+      }
+      status.textContent = '查询完成';
+    }).catch(function (error) {
+      errorNode.textContent = (error && error.message) ? error.message : '查询官方用量失败';
+      errorNode.classList.remove('hidden');
+      status.textContent = '';
+      var canRetry = Boolean(currentState && currentState.official_usage && currentState.official_usage.enabled && currentState.official_usage.configured && currentState.official_usage.can_query);
+      if (btn7) btn7.disabled = !canRetry;
+      if (btn30) btn30.disabled = !canRetry;
+    });
+  }
+
   function renderState(state) {
     currentState = state;
     var badge = byId('statusBadge');
@@ -536,6 +681,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:8px 0 0}
     renderModels(state.models || []);
     renderPhases(state.phases || []);
     renderUsage(state.usage || {});
+    renderOfficialUsage(state.official_usage || {});
     renderConfig(state.config || {});
   }
 
@@ -590,6 +736,8 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:8px 0 0}
     byId('keyInput').addEventListener('keydown', function (event) {
       if (event.key === 'Enter') saveManualKey();
     });
+    byId('officialUsage7Btn').addEventListener('click', function () { runOfficialUsageQuery(7); });
+    byId('officialUsage30Btn').addEventListener('click', function () { runOfficialUsageQuery(30); });
     loadState();
   });
 })();

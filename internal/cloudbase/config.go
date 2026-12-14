@@ -17,25 +17,32 @@ const (
 	defaultModelPrefix    = "cloudbase"
 	defaultTimeoutSeconds = 600
 	maxTimeoutSeconds     = 86400
+	defaultUsageRegion    = "ap-shanghai"
 )
 
 var (
 	envIDPattern      = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
 	modelGroupPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+	regionPattern     = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
 )
 
 // Config holds plugin-owned settings under plugins.configs.cloudbase-ai.
 type Config struct {
-	EnvID                 string
-	APIKey                string
-	AccessToken           string
-	Region                string
-	BaseURL               string
-	ModelGroup            string
-	ModelPrefix           string
-	ExtraModels           []string
-	AllowCustomBaseURL    bool
-	RequestTimeoutSeconds int
+	EnvID                  string
+	APIKey                 string
+	AccessToken            string
+	Region                 string
+	BaseURL                string
+	ModelGroup             string
+	ModelPrefix            string
+	ExtraModels            []string
+	AllowCustomBaseURL     bool
+	RequestTimeoutSeconds  int
+	OfficialUsageEnabled   bool
+	OfficialUsageSecretID  string
+	OfficialUsageSecretKey string
+	OfficialUsageRegion    string
+	OfficialUsageWxAppID   string
 }
 
 // DefaultConfig returns the documented defaults.
@@ -45,6 +52,7 @@ func DefaultConfig() Config {
 		ModelGroup:            defaultModelGroup,
 		ModelPrefix:           defaultModelPrefix,
 		RequestTimeoutSeconds: defaultTimeoutSeconds,
+		OfficialUsageRegion:   defaultUsageRegion,
 	}
 }
 
@@ -70,6 +78,13 @@ func (c Config) normalized() Config {
 	if c.RequestTimeoutSeconds > maxTimeoutSeconds {
 		c.RequestTimeoutSeconds = maxTimeoutSeconds
 	}
+	c.OfficialUsageSecretID = strings.TrimSpace(c.OfficialUsageSecretID)
+	c.OfficialUsageSecretKey = strings.TrimSpace(c.OfficialUsageSecretKey)
+	c.OfficialUsageRegion = strings.ToLower(strings.TrimSpace(c.OfficialUsageRegion))
+	if c.OfficialUsageRegion == "" {
+		c.OfficialUsageRegion = defaultUsageRegion
+	}
+	c.OfficialUsageWxAppID = strings.TrimSpace(c.OfficialUsageWxAppID)
 	return c
 }
 
@@ -227,6 +242,16 @@ func applyConfigValue(cfg *Config, key, value string) {
 		if n, err := strconv.Atoi(strings.TrimSpace(value)); err == nil && n > 0 {
 			cfg.RequestTimeoutSeconds = n
 		}
+	case "official_usage_enabled":
+		cfg.OfficialUsageEnabled = parseBoolValue(value, cfg.OfficialUsageEnabled)
+	case "official_usage_secret_id":
+		cfg.OfficialUsageSecretID = strings.TrimSpace(value)
+	case "official_usage_secret_key":
+		cfg.OfficialUsageSecretKey = strings.TrimSpace(value)
+	case "official_usage_region":
+		cfg.OfficialUsageRegion = strings.ToLower(strings.TrimSpace(value))
+	case "official_usage_wx_app_id":
+		cfg.OfficialUsageWxAppID = strings.TrimSpace(value)
 	}
 }
 
@@ -450,6 +475,20 @@ func (c Config) Configured() bool {
 	}
 	_, err := c.CompletionEndpoint()
 	return err == nil
+}
+
+// OfficialUsageConfigured reports whether the optional read-only Tencent Cloud
+// API credentials are enabled and complete enough for an on-demand query.
+func (c Config) OfficialUsageConfigured() bool {
+	return c.OfficialUsageEnabled && c.OfficialUsageSecretID != "" && c.OfficialUsageSecretKey != "" && c.EnvID != ""
+}
+
+func validateUsageRegion(region string) error {
+	region = strings.ToLower(strings.TrimSpace(region))
+	if !regionPattern.MatchString(region) {
+		return fmt.Errorf("official_usage_region must be a Tencent Cloud region such as ap-shanghai")
+	}
+	return nil
 }
 
 func validateEnvID(envID string) error {
