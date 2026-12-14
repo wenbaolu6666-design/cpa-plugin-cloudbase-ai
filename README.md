@@ -20,6 +20,12 @@
 - [CloudBase 文本模型 HTTP API](https://docs.cloudbase.net/http-api/ai-model/call-llm)
 - [CloudBase 可用模型与能力](https://docs.cloudbase.net/ai/available-models)
 
+## 界面预览
+
+![云开发 AI 资源包管理面板（演示数据）](assets/panel-preview.png)
+
+> 截图为演示数据，用于展示来源治理提示、一期/二期权益对照、模型规格与本地统计布局；实际资源包余额以腾讯云云开发控制台为准。
+
 ## 功能
 
 | 能力 | 说明 |
@@ -56,7 +62,7 @@ Responses 与 Anthropic Messages 由 CPA 内核转换到插件声明的 `chat-co
 
 ## 安装
 
-从 [Releases](https://github.com/wenbaolu6666-design/cpa-plugin-cloudbase-ai/releases) 下载对应平台压缩包并解压，在 EasyCLIProxyAPI「插件 → 本地安装」选择 `cloudbase-ai.dll` / `.so` / `.dylib`；也可手工放入 `<CPA 数据目录>/plugins/<os>/<arch>/`，命名为 `cloudbase-ai-v<版本>.dll`。
+在 EasyCLIProxyAPI 插件商店中搜索 **Tencent CloudBase AI** 一键安装；或从 [Releases](https://github.com/wenbaolu6666-design/cpa-plugin-cloudbase-ai/releases) 下载对应平台压缩包并解压，在「插件 → 本地安装」选择 `cloudbase-ai.dll` / `.so` / `.dylib`；也可手工放入 `<CPA 数据目录>/plugins/<os>/<arch>/`，命名为 `cloudbase-ai-v<版本>.dll`。
 
 要求：
 
