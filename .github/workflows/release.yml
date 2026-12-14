@@ -1,0 +1,188 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - "WenPaul/cloudbase-test-*"
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release or test tag (for example v0.1.0-test.20261215.1)"
+        required: true
+        default: "v0.1.0-test.20261215.1"
+      build_only:
+        description: "Build archives without publishing a GitHub Release"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  PLUGIN_ID: cloudbase-ai
+  MODULE_PATH: github.com/wenbaolu6666-design/cpa-plugin-cloudbase-ai
+
+jobs:
+  build:
+    name: Build (${{ matrix.goos }}/${{ matrix.goarch }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { goos: darwin, goarch: amd64, os: macos-15-intel, ext: .dylib }
+          - { goos: darwin, goarch: arm64, os: macos-15-intel, ext: .dylib }
+          - { goos: linux, goarch: amd64, os: ubuntu-24.04, ext: .so }
+          - { goos: linux, goarch: arm64, os: ubuntu-24.04, ext: .so }
+          - { goos: windows, goarch: amd64, os: ubuntu-24.04, ext: .dll }
+          - { goos: windows, goarch: arm64, os: ubuntu-24.04, ext: .dll }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+
+      - name: Check formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$(gofmt -l .)" ]; then
+            echo "The following files are not gofmt-formatted:"
+            gofmt -l .
+            exit 1
+          fi
+
+      - name: Run Go unit tests and vet
+        shell: bash
+        run: |
+          set -euo pipefail
+          CGO_ENABLED=0 go test ./internal/...
+          CGO_ENABLED=0 go vet ./internal/...
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Test plugin panel script
+        shell: bash
+        run: node tools/panel.test.cjs
+
+      - name: Install Linux cross toolchains
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu gcc-mingw-w64-x86-64 zip xz-utils
+
+      - name: Install llvm-mingw for windows/arm64
+        if: matrix.goos == 'windows' && matrix.goarch == 'arm64'
+        run: |
+          curl -fsSL -o /tmp/llvm-mingw.tar.xz \
+            https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64.tar.xz
+          mkdir -p /opt/llvm-mingw
+          tar -xJf /tmp/llvm-mingw.tar.xz -C /opt/llvm-mingw --strip-components=1
+          echo "/opt/llvm-mingw/bin" >> "$GITHUB_PATH"
+
+      - name: Determine version
+        id: ver
+        shell: bash
+        env:
+          REQUESTED_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          RAW_TAG="${REQUESTED_TAG:-$GITHUB_REF_NAME}"
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == branch ]]; then
+            RAW_TAG="v${GITHUB_REF_NAME#WenPaul/cloudbase-test-}"
+          fi
+          if [[ ! "$RAW_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]; then
+            printf 'Invalid plugin version: %s\n' "$RAW_TAG" >&2
+            exit 1
+          fi
+          echo "version=${RAW_TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Build dynamic library and package
+        shell: bash
+        env:
+          PLUGIN_VERSION: ${{ steps.ver.outputs.version }}
+          TARGET_OS: ${{ matrix.goos }}
+          TARGET_ARCH: ${{ matrix.goarch }}
+          LIB_EXT: ${{ matrix.ext }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          LIB_NAME="${PLUGIN_ID}${LIB_EXT}"
+          ZIP_NAME="${PLUGIN_ID}_${PLUGIN_VERSION}_${TARGET_OS}_${TARGET_ARCH}.zip"
+          export CGO_ENABLED=1 GOOS="$TARGET_OS" GOARCH="$TARGET_ARCH"
+          if [[ "$TARGET_OS" == darwin ]]; then
+            export MACOSX_DEPLOYMENT_TARGET=13.0
+            if [[ "$TARGET_ARCH" == amd64 ]]; then
+              darwin_arch=x86_64
+            else
+              darwin_arch=arm64
+            fi
+            export CGO_CFLAGS="-O2 -arch ${darwin_arch} -mmacosx-version-min=13.0"
+            export CGO_LDFLAGS="-arch ${darwin_arch} -mmacosx-version-min=13.0"
+          elif [[ "$TARGET_OS" == linux && "$TARGET_ARCH" == amd64 ]]; then
+            export CC=gcc
+          elif [[ "$TARGET_OS" == linux && "$TARGET_ARCH" == arm64 ]]; then
+            export CC=aarch64-linux-gnu-gcc
+          elif [[ "$TARGET_OS" == windows && "$TARGET_ARCH" == amd64 ]]; then
+            export CC=x86_64-w64-mingw32-gcc
+          elif [[ "$TARGET_OS" == windows && "$TARGET_ARCH" == arm64 ]]; then
+            export CC=aarch64-w64-mingw32-gcc
+          fi
+          go build -buildmode=c-shared -trimpath \
+            -ldflags="-s -w -X ${MODULE_PATH}/internal/cloudbase.Version=${PLUGIN_VERSION}" \
+            -o "out/${LIB_NAME}" ./cmd/cloudbase-plugin
+          rm -f out/*.h
+          (cd out && zip -j "../${ZIP_NAME}" "${LIB_NAME}")
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloudbase-ai-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: "cloudbase-ai_*_${{ matrix.goos }}_${{ matrix.goarch }}.zip"
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && !inputs.build_only)
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Checksums and release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          awk -v version="${RELEASE_TAG#v}" '
+            /^## / {
+              if (found) exit
+              heading = $2
+              sub(/^v/, "", heading)
+              found = heading == version
+              next
+            }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            printf 'No CHANGELOG.md entry for %s\n' "$RELEASE_TAG" >&2
+            exit 1
+          fi
+          cd artifacts
+          sha256sum *.zip > checksums.txt
+          gh release create "$RELEASE_TAG" *.zip checksums.txt \
+            --title "$RELEASE_TAG - Tencent CloudBase AI" \
+            --target "$GITHUB_SHA" \
+            --notes-file ../release-notes.md \
+            -R "${{ github.repository }}"

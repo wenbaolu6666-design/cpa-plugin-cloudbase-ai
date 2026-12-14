@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>腾讯云开发 AI 资源包</title>
+<style>
+:root{
+  --bg:#f3f6fb;--bg2:#eaf1f8;--card:#ffffff;--card2:#f8fbff;--line:#dbe4ef;--text:#132238;--muted:#617187;
+  --accent:#0b7a75;--accent2:#1769aa;--accent-soft:#e6f6f4;--warn:#9a5b00;--warn-bg:#fff7e6;--warn-line:#f1d39c;
+  --danger:#b42318;--danger-bg:#fff1ef;--danger-line:#f1b8b2;--ok:#067647;--ok-bg:#ecfdf3;--ok-line:#a7e3c0;
+  --code:#eef3f8;--shadow:0 12px 32px rgba(20,48,80,.08);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0b111b;--bg2:#121c2b;--card:#111a28;--card2:#152131;--line:#263548;--text:#e6eef9;--muted:#8ea0b8;
+    --accent:#4ed7c8;--accent2:#6bb8ff;--accent-soft:rgba(78,215,200,.12);--warn:#f5c26b;--warn-bg:rgba(245,194,107,.10);--warn-line:rgba(245,194,107,.32);
+    --danger:#ff9d93;--danger-bg:rgba(255,120,110,.10);--danger-line:rgba(255,120,110,.32);--ok:#78e4a8;--ok-bg:rgba(111,226,160,.10);--ok-line:rgba(111,226,160,.28);
+    --code:#1b293b;--shadow:0 16px 42px rgba(0,0,0,.28);
+  }
+}
+*{box-sizing:border-box}
+html{color-scheme:light dark}
+body{margin:0;background:radial-gradient(1000px 460px at 10% -12%,rgba(11,122,117,.14),transparent 62%),radial-gradient(900px 420px at 92% -8%,rgba(23,105,170,.12),transparent 60%),var(--bg);color:var(--text);font:14px/1.6 "Segoe UI","Microsoft YaHei",system-ui,sans-serif;min-height:100vh}
+.wrap{max-width:1160px;margin:0 auto;padding:28px 20px 44px}
+.hero{display:flex;justify-content:space-between;gap:20px;align-items:flex-start;margin-bottom:18px}
+.brand{display:flex;gap:14px;align-items:flex-start;min-width:0}
+.logo{width:52px;height:52px;border-radius:15px;background:linear-gradient(145deg,#0e8f88,#1769aa);display:grid;place-items:center;color:#fff;font-weight:800;font-size:18px;letter-spacing:-.5px;box-shadow:0 10px 22px rgba(14,143,136,.24);flex:0 0 auto}
+.eyebrow{font-size:11px;letter-spacing:.16em;color:var(--muted);font-weight:700;margin-bottom:4px}
+h1{font-size:25px;line-height:1.2;margin:0 0 6px;letter-spacing:-.02em}
+.sub{margin:0;color:var(--muted);max-width:700px}
+.hero-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.btn{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:10px;padding:8px 13px;font:inherit;font-weight:600;cursor:pointer;transition:transform .12s ease,border-color .12s ease,background .12s ease}
+.btn:hover{border-color:var(--accent2);transform:translateY(-1px)}
+.btn:disabled{opacity:.55;cursor:wait;transform:none}
+.btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:#fff}
+.btn.ghost{background:transparent}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid var(--line);background:var(--card2);color:var(--muted);white-space:nowrap}
+.badge.ok{color:var(--ok);background:var(--ok-bg);border-color:var(--ok-line)}
+.badge.warn{color:var(--warn);background:var(--warn-bg);border-color:var(--warn-line)}
+.badge.danger{color:var(--danger);background:var(--danger-bg);border-color:var(--danger-line)}
+.keybar{display:grid;grid-template-columns:1fr auto;gap:10px 18px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:14px;box-shadow:var(--shadow)}
+.keybar.hidden,.hidden{display:none!important}
+.keybar p{margin:2px 0 0;color:var(--muted);font-size:12px}
+.keyrow{display:flex;gap:8px;align-items:center}
+#keyInput{min-width:260px;border:1px solid var(--line);background:var(--card2);color:var(--text);border-radius:9px;padding:8px 10px;font:inherit;outline:none}
+#keyInput:focus{border-color:var(--accent2);box-shadow:0 0 0 3px rgba(23,105,170,.12)}
+#keyMessage{grid-column:1/-1;margin:0}
+.alert{border:1px solid var(--line);background:var(--card);border-radius:16px;padding:15px 17px;margin-bottom:16px}
+.alert.error{background:var(--danger-bg);border-color:var(--danger-line);color:var(--danger)}
+.alert.governance{background:linear-gradient(135deg,var(--warn-bg),var(--card));border-color:var(--warn-line);box-shadow:var(--shadow)}
+.alert-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
+.alert-head>div{display:flex;align-items:center;gap:9px}
+.alert-icon{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:#f2a900;color:#2c1a00;font-weight:900;font-size:14px}
+h2{font-size:16px;margin:0;letter-spacing:-.01em}
+h3{font-size:12px;margin:0 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.gov-summary{margin:6px 0 12px;color:var(--text)}
+.gov-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.gov-grid ul{margin:0;padding-left:18px;color:var(--text)}
+.gov-grid p{margin:0;color:var(--text)}
+.grid{display:grid;gap:12px;margin-bottom:16px}
+.grid.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.grid.five{grid-template-columns:repeat(5,minmax(0,1fr))}
+.metric{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:15px;padding:14px 15px;box-shadow:var(--shadow);min-width:0}
+.metric-label{display:block;color:var(--muted);font-size:12px;font-weight:600;margin-bottom:4px}
+.metric strong{display:block;font-size:24px;line-height:1.2;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.metric small{display:block;color:var(--muted);font-size:11px;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 17px;margin-bottom:16px;box-shadow:var(--shadow);overflow:hidden}
+.card-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.pill{font-size:12px;color:var(--accent);background:var(--accent-soft);padding:3px 9px;border-radius:999px;font-weight:700}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.note{color:var(--muted);font-size:12px;margin:8px 0 0}
+.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:11px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:10px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);background:var(--card2);white-space:nowrap}
+tr:last-child td{border-bottom:0}
+tr.current td{background:var(--accent-soft)}
+code{background:var(--code);padding:2px 6px;border-radius:6px;font:12px/1.5 "Cascadia Code","SFMono-Regular",Consolas,monospace;word-break:break-all}
+.model-name{font-weight:650}
+.tag,.chip{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:11px;background:var(--card2);border:1px solid var(--line);margin:2px 4px 2px 0;white-space:nowrap}
+.tag{color:var(--accent2);border-color:var(--line)}
+.chip.offline{opacity:.55;text-decoration:line-through}
+.config-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;margin:0}
+.config-grid>div{display:grid;grid-template-columns:124px 1fr;gap:10px;align-items:baseline;border-bottom:1px dashed var(--line);padding-bottom:8px;min-width:0}
+.config-grid dt{color:var(--muted);font-size:12px}
+.config-grid dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.links{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.links a{display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:var(--accent2);border:1px solid var(--line);background:var(--card2);border-radius:9px;padding:7px 10px;font-size:12px;font-weight:600}
+.links a:hover{border-color:var(--accent2)}
+.warning-text{color:var(--warn)}
+.error-text{color:var(--danger);overflow-wrap:anywhere}
+.success-text{color:var(--ok)}
+footer{color:var(--muted);font-size:12px;text-align:center;padding:8px 0 0}
+@media (max-width:900px){.grid.five{grid-template-columns:repeat(3,minmax(0,1fr))}.grid.four{grid-template-columns:repeat(2,minmax(0,1fr))}.gov-grid{grid-template-columns:1fr}.hero{flex-direction:column}.hero-actions{justify-content:flex-start}}
+@media (max-width:620px){.wrap{padding:18px 12px 30px}.grid.five,.grid.four{grid-template-columns:repeat(2,minmax(0,1fr))}.keybar{grid-template-columns:1fr}.keyrow{flex-wrap:wrap}#keyInput{min-width:0;flex:1}.config-grid{grid-template-columns:1fr}.config-grid>div{grid-template-columns:110px 1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">AI</div>
+      <div>
+        <div class="eyebrow">TENCENT CLOUDBASE · CPA PLUGIN</div>
+        <h1>云开发 AI 资源包</h1>
+        <p class="sub">查看成长计划公告额度、模型清单与插件本地请求统计。实际余额、模型启用状态与扣费以腾讯云云开发控制台为准。</p>
+      </div>
+    </div>
+    <div class="hero-actions">
+      <span id="statusBadge" class="badge neutral">读取中…</span>
+      <button id="refreshBtn" class="btn" type="button">刷新</button>
+      <button id="changeKeyBtn" class="btn ghost" type="button">管理密钥</button>
+    </div>
+  </header>
+
+  <section id="keyBar" class="keybar hidden" aria-live="polite">
+    <div>
+      <strong>CPA 管理密钥</strong>
+      <p>面板通过受保护的 CPA 管理接口读取数据；在 EasyCLIProxyAPI 内打开会自动读取，外部浏览器可在此手动填写。</p>
+    </div>
+    <div class="keyrow">
+      <input id="keyInput" type="password" autocomplete="off" placeholder="粘贴 CPA 管理密钥">
+      <button id="saveKeyBtn" class="btn primary" type="button">保存</button>
+    </div>
+    <p id="keyMessage" class="small warning-text"></p>
+  </section>
+
+  <div id="loadError" class="alert error hidden" role="alert"></div>
+
+  <section class="alert governance" aria-labelledby="govTitle">
+    <div class="alert-head">
+      <div><span class="alert-icon">!</span><h2 id="govTitle">来源治理提醒</h2></div>
+      <span id="govBadge" class="badge warn">加载中…</span>
+    </div>
+    <p id="govSummary" class="gov-summary">自 2026-12-21 起，平台收紧成长计划 AI 资源包调用来源。正在读取公告规则…</p>
+    <div class="gov-grid">
+      <div><h3>可抵扣成长计划额度</h3><ul id="allowedSources"><li>读取中…</li></ul></div>
+      <div><h3>非允许来源</h3><p id="deniedSources">读取中…</p></div>
+    </div>
+  </section>
+
+  <section class="grid four" aria-label="资源包概览">
+    <article class="metric"><span class="metric-label">Token 总额度</span><strong id="tokenQuota">—</strong><small id="tokenQuotaHint">公告总额度</small></article>
+    <article class="metric"><span class="metric-label">图片生成总额度</span><strong id="imageQuota">—</strong><small>公告总额度</small></article>
+    <article class="metric"><span class="metric-label">资源包有效期</span><strong>6 个月</strong><small id="validityHint">自申请成功之日起</small></article>
+    <article class="metric"><span class="metric-label">当前公告周期</span><strong id="phaseLabel">—</strong><small id="phaseHint">读取中…</small></article>
+  </section>
+  <p id="quotaNote" class="note" style="margin:-6px 0 16px"></p>
+
+  <section class="card">
+    <div class="card-head"><h2>当前接入 CPA 的文本模型</h2><span id="modelCount" class="pill">0 个</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>对外模型 ID</th><th>名称 / 说明</th><th>上下文与输出</th><th>输入</th><th>能力</th></tr></thead>
+        <tbody id="modelsBody"><tr><td colspan="5" class="muted">读取中…</td></tr></tbody>
+      </table>
+    </div>
+    <p class="note">模型列表是静态能力清单，不代表当前环境已开通；非允许来源调用需要资源点套餐且模型已在控制台启用。</p>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>一期 / 二期权益对照</h2><span class="muted small">来源：小程序成长计划 AI 资源包公告</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>周期</th><th>时间范围</th><th>Token / 图片额度</th><th>文本模型</th><th>生图模型</th></tr></thead>
+        <tbody id="phasesBody"><tr><td colspan="5" class="muted">读取中…</td></tr></tbody>
+      </table>
+    </div>
+    <p class="note">生图接口未注册为 CPA 模型：官方生图端点只支持成长计划资源包抵扣，且 12 月 21 日后第三方 HTTP 直连不属于允许来源；模型未启用或无法抵扣时也会调用失败。</p>
+  </section>
+
+  <section class="grid five" aria-label="本插件本地统计">
+    <article class="metric"><span class="metric-label">请求总数</span><strong id="usageRequests">0</strong><small id="usageSuccessRate">成功率 —</small></article>
+    <article class="metric"><span class="metric-label">成功 / 失败</span><strong id="usageSplit">0 / 0</strong><small>本地计数</small></article>
+    <article class="metric"><span class="metric-label">Prompt Tokens</span><strong id="usagePrompt">0</strong><small>来自上游 usage</small></article>
+    <article class="metric"><span class="metric-label">Completion Tokens</span><strong id="usageCompletion">0</strong><small>来自上游 usage</small></article>
+    <article class="metric"><span class="metric-label">Total Tokens</span><strong id="usageTotal">0</strong><small>来自上游 usage</small></article>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>按模型本地统计</h2><span id="usageTime" class="muted small">—</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>模型</th><th>请求</th><th>成功 / 失败</th><th>Prompt</th><th>Completion</th><th>Total</th><th>最近请求</th></tr></thead>
+        <tbody id="usageBody"><tr><td colspan="7" class="muted">暂无请求</td></tr></tbody>
+      </table>
+    </div>
+    <p id="lastError" class="small error-text hidden"></p>
+    <p class="note">仅统计当前插件加载期间的调用；插件重载或 CPA 重启后清零。Token 数取自上游响应 usage，不包含流式响应未返回 usage 的请求，也不代表官方资源包剩余量。</p>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>插件配置</h2><span id="configBadge" class="badge neutral">—</span></div>
+    <dl class="config-grid" id="configGrid"></dl>
+    <div id="configError" class="alert error hidden" style="margin:12px 0 0"></div>
+    <div class="links">
+      <a href="https://tcb.cloud.tencent.com/dev#/env/apikey" target="_blank" rel="noreferrer">API Key 管理</a>
+      <a href="https://tcb.cloud.tencent.com/dev#/ai?tab=model-usage" target="_blank" rel="noreferrer">AI 模型用量</a>
+      <a href="https://tcb.cloud.tencent.com/dev#/ai?tab=text-aiModel" target="_blank" rel="noreferrer">启用文本模型</a>
+      <a href="https://tcb.cloud.tencent.com/dev#/env/package-usage/basic" target="_blank" rel="noreferrer">套餐与资源点</a>
+      <a href="https://docs.cloudbase.net/ai/ai-inspire-plan-usage-governance" target="_blank" rel="noreferrer">来源治理公告</a>
+      <a href="https://docs.cloudbase.net/ai/ai-inspire-plan-guide" target="_blank" rel="noreferrer">小程序使用指南</a>
+      <a href="https://docs.cloudbase.net/http-api/ai-model/call-llm" target="_blank" rel="noreferrer">HTTP API 文档</a>
+    </div>
+  </section>
+
+  <footer>腾讯云开发 AI 资源包 CPA 插件 · 仅展示公告规则与插件本地统计，不代理官方余额查询</footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var rejectedKey = '';
+  var currentState = null;
+  var loading = false;
+
+  function byId(id) { return document.getElementById(id); }
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function formatNumber(value) {
+    var number = Number(value || 0);
+    if (!isFinite(number)) return '0';
+    return number.toLocaleString('zh-CN');
+  }
+
+  function formatTime(value) {
+    if (!value) return '—';
+    var date = new Date(value);
+    if (isNaN(date.getTime())) return value;
+    return date.toLocaleString('zh-CN', { hour12: false });
+  }
+
+  function keyFromStore(store) {
+    if (!store) return '';
+    try {
+      var rawAuth = store.getItem('cli-proxy-auth');
+      if (rawAuth) {
+        var parsed = JSON.parse(rawAuth);
+        if (parsed && parsed.state && typeof parsed.state.managementKey === 'string') {
+          return parsed.state.managementKey.trim();
+        }
+        if (parsed && typeof parsed.managementKey === 'string') return parsed.managementKey.trim();
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  function autoKey() {
+    var stores = [];
+    try { stores.push(window.localStorage); } catch (_) {}
+    try { if (window.parent && window.parent !== window) stores.push(window.parent.localStorage); } catch (_) {}
+    try { if (window.opener) stores.push(window.opener.localStorage); } catch (_) {}
+    for (var i = 0; i < stores.length; i++) {
+      var key = keyFromStore(stores[i]);
+      if (key) return key;
+    }
+    return '';
+  }
+
+  function getKey() {
+    var input = byId('keyInput');
+    var key = autoKey();
+    if (key) {
+      if (input) input.value = key;
+      return key;
+    }
+    return input ? input.value.trim() : '';
+  }
+
+  function isPrintableASCIIKey(key) {
+    return /^[\x20-\x7E]+$/.test(key);
+  }
+
+  function showKeyBar(message, reveal) {
+    var bar = byId('keyBar');
+    if (!bar) return;
+    bar.classList.remove('hidden');
+    var msg = byId('keyMessage');
+    if (msg) msg.textContent = message || '';
+    if (reveal) {
+      var input = byId('keyInput');
+      if (input) { input.focus(); input.select(); }
+    }
+  }
+
+  function hideKeyBar() {
+    var bar = byId('keyBar');
+    if (bar) bar.classList.add('hidden');
+  }
+
+  function showLoadError(message) {
+    var node = byId('loadError');
+    if (!node) return;
+    if (!message) {
+      node.classList.add('hidden');
+      node.textContent = '';
+      return;
+    }
+    node.textContent = message;
+    node.classList.remove('hidden');
+  }
+
+  function saveManualKey() {
+    var input = byId('keyInput');
+    var key = input ? input.value.trim() : '';
+    if (key && !isPrintableASCIIKey(key)) {
+      showKeyBar('管理密钥只能包含可打印 ASCII 字符（不能含中文或换行）。', true);
+      return;
+    }
+    rejectedKey = '';
+    hideKeyBar();
+    loadState();
+  }
+
+  function requestState() {
+    var key = getKey();
+    if (key && !isPrintableASCIIKey(key)) {
+      showKeyBar('管理密钥只能包含可打印 ASCII 字符（不能含中文或换行）。', true);
+      var invalid = new Error('管理密钥格式无效，请重新输入');
+      invalid.code = 'missing_key';
+      return Promise.reject(invalid);
+    }
+    if (key && key === rejectedKey) {
+      var rejected = new Error('当前管理密钥已被 CPA 拒绝，已停止自动重试。请修改密钥后保存。');
+      rejected.code = 'rejected_key';
+      return Promise.reject(rejected);
+    }
+    var headers = { 'Accept': 'application/json' };
+    if (key) {
+      headers['Authorization'] = 'Bearer ' + key;
+      headers['X-Management-Key'] = key;
+    }
+    return fetch('/v0/management/cloudbase-ai/api/state', {
+      method: 'GET',
+      cache: 'no-store',
+      headers: headers
+    }).then(function (res) {
+      if (res.status === 401 || res.status === 403) {
+        if (key) {
+          rejectedKey = key;
+          showKeyBar('管理密钥无效或已过期（HTTP ' + res.status + '），已停止自动重试。请核对后重新保存。', true);
+        } else {
+          showKeyBar('此 CPA 管理接口需要密钥（HTTP ' + res.status + '），请输入后保存。', true);
+        }
+        var authError = new Error('CPA 管理密钥无效 (HTTP ' + res.status + ')');
+        authError.code = key ? 'rejected_key' : 'missing_key';
+        throw authError;
+      }
+      if (!res.ok) {
+        return res.text().then(function (text) {
+          var detail = text || ('HTTP ' + res.status);
+          try {
+            var payload = JSON.parse(text);
+            detail = payload.error || payload.message || detail;
+          } catch (_) {}
+          throw new Error('读取面板数据失败：' + detail);
+        });
+      }
+      return res.json();
+    });
+  }
+
+  function renderGovernance(governance) {
+    var badge = byId('govBadge');
+    var summary = byId('govSummary');
+    var allowed = byId('allowedSources');
+    var denied = byId('deniedSources');
+    if (governance.active) {
+      badge.textContent = '已于 ' + governance.effective_date + ' 生效';
+      badge.className = 'badge danger';
+    } else {
+      badge.textContent = '将于 ' + governance.effective_date + ' 生效 · 剩余 ' + governance.days_until + ' 天';
+      badge.className = 'badge warn';
+    }
+    summary.textContent = governance.summary || '';
+    allowed.innerHTML = (governance.allowed_sources || []).map(function (item) {
+      return '<li>' + escapeHtml(item) + '</li>';
+    }).join('') || '<li>—</li>';
+    denied.textContent = governance.denied_sources || '—';
+  }
+
+  function renderPack(pack) {
+    byId('tokenQuota').textContent = pack.token_quota || '—';
+    byId('imageQuota').textContent = pack.image_quota || '—';
+    byId('validityHint').textContent = pack.validity || '自申请成功之日起 6 个月有效';
+    byId('phaseLabel').textContent = pack.current_phase || '—';
+    var hint = pack.phase_end ? '周期至 ' + pack.phase_end : '以账号实际资源包为准';
+    if (pack.phase_end && pack.days_to_phase_end > 0) hint += ' · 距结束 ' + pack.days_to_phase_end + ' 天';
+    byId('phaseHint').textContent = hint;
+    byId('quotaNote').textContent = pack.quota_note || '';
+  }
+
+  function renderModels(models) {
+    var body = byId('modelsBody');
+    byId('modelCount').textContent = (models || []).length + ' 个';
+    if (!models || !models.length) {
+      body.innerHTML = '<tr><td colspan="5" class="muted">暂无模型，请检查 model_prefix 与 extra_models 配置。</td></tr>';
+      return;
+    }
+    body.innerHTML = models.map(function (model) {
+      var spec = model.context_length
+        ? formatNumber(model.context_length) + ' 上下文 · 最大输出 ' + formatNumber(model.output_limit)
+        : '规格以官方控制台为准';
+      var modalities = (model.input_modalities || []).map(function (item) {
+        return item === 'image' ? '图片' : (item === 'text' ? '文本' : item);
+      }).join(' + ') || '文本';
+      var tags = [];
+      tags.push('<span class="tag">' + (model.in_growth_pack ? '成长计划公告模型' : '自定义模型') + '</span>');
+      if (model.tools) tags.push('<span class="tag">工具调用</span>');
+      if (model.thinking) tags.push('<span class="tag">深度思考</span>');
+      return '<tr>' +
+        '<td><code>' + escapeHtml(model.id) + '</code><div class="muted small">上游：' + escapeHtml(model.upstream) + '</div></td>' +
+        '<td><div class="model-name">' + escapeHtml(model.display_name) + '</div><div class="muted small">' + escapeHtml(model.description || '') + '</div></td>' +
+        '<td>' + escapeHtml(spec) + '</td>' +
+        '<td>' + escapeHtml(modalities) + '</td>' +
+        '<td>' + tags.join('') + '</td></tr>';
+    }).join('');
+  }
+
+  function renderPhases(phases) {
+    var body = byId('phasesBody');
+    if (!phases || !phases.length) {
+      body.innerHTML = '<tr><td colspan="5" class="muted">暂无公告周期信息</td></tr>';
+      return;
+    }
+    body.innerHTML = phases.map(function (phase) {
+      function chips(items) {
+        if (!items || !items.length) return '—';
+        return items.map(function (item) {
+          return '<span class="chip' + (item.offline ? ' offline' : '') + '">' + escapeHtml(item.id) + '</span>';
+        }).join('');
+      }
+      var label = escapeHtml(phase.label) + (phase.current ? ' <span class="pill">当前</span>' : '');
+      return '<tr' + (phase.current ? ' class="current"' : '') + '>' +
+        '<td>' + label + '</td>' +
+        '<td>' + escapeHtml(phase.start) + ' ~ ' + escapeHtml(phase.end) + '</td>' +
+        '<td>' + escapeHtml(phase.token_quota) + ' Token<br>' + escapeHtml(phase.image_quota) + ' 图片</td>' +
+        '<td>' + chips(phase.text_models) + '</td>' +
+        '<td>' + chips(phase.image_models) + '</td></tr>';
+    }).join('');
+  }
+
+  function renderUsage(usage) {
+    usage = usage || {};
+    var requests = Number(usage.requests || 0);
+    var successes = Number(usage.successes || 0);
+    var failures = Number(usage.failures || 0);
+    byId('usageRequests').textContent = formatNumber(requests);
+    byId('usageSuccessRate').textContent = requests > 0 ? '成功率 ' + Math.round(successes * 100 / requests) + '%' : '成功率 —';
+    byId('usageSplit').textContent = formatNumber(successes) + ' / ' + formatNumber(failures);
+    byId('usagePrompt').textContent = formatNumber(usage.prompt_tokens);
+    byId('usageCompletion').textContent = formatNumber(usage.completion_tokens);
+    byId('usageTotal').textContent = formatNumber(usage.total_tokens);
+    byId('usageTime').textContent = usage.last_request_at ? '最近请求 ' + formatTime(usage.last_request_at) : '暂无请求';
+    var rows = usage.models || [];
+    var body = byId('usageBody');
+    if (!rows.length) {
+      body.innerHTML = '<tr><td colspan="7" class="muted">暂无请求。通过 CPA 调用云开发模型后，这里会显示本次加载期间的统计。</td></tr>';
+    } else {
+      body.innerHTML = rows.map(function (item) {
+        return '<tr>' +
+          '<td><code>' + escapeHtml(item.model) + '</code></td>' +
+          '<td>' + formatNumber(item.requests) + '</td>' +
+          '<td>' + formatNumber(item.successes) + ' / ' + formatNumber(item.failures) + '</td>' +
+          '<td>' + formatNumber(item.prompt_tokens) + '</td>' +
+          '<td>' + formatNumber(item.completion_tokens) + '</td>' +
+          '<td>' + formatNumber(item.total_tokens) + '</td>' +
+          '<td>' + escapeHtml(formatTime(item.last_request_at)) + '</td></tr>';
+      }).join('');
+    }
+    var errorNode = byId('lastError');
+    if (usage.last_error) {
+      errorNode.textContent = '最近一次错误：' + usage.last_error;
+      errorNode.classList.remove('hidden');
+    } else {
+      errorNode.textContent = '';
+      errorNode.classList.add('hidden');
+    }
+  }
+
+  function renderConfig(config) {
+    var badge = byId('configBadge');
+    if (config.configured) {
+      badge.textContent = '可用';
+      badge.className = 'badge ok';
+    } else {
+      badge.textContent = '待配置';
+      badge.className = 'badge warn';
+    }
+    var credentialText = config.has_api_key
+      ? '服务端 API Key 已配置'
+      : (config.has_access_token ? 'AccessToken 已配置（默认 2 小时有效）' : '未配置');
+    var rows = [
+      ['环境 ID', config.env_id || '未填写'],
+      ['凭据', credentialText + '（' + (config.credential_source || 'none') + '）'],
+      ['区域', config.region === 'intl' ? '海外 international（intl）' : '国内（cn）'],
+      ['模型分组', config.model_group || 'cloudbase'],
+      ['网关地址', config.gateway || '—'],
+      ['模型前缀', config.model_prefix || '无（使用原始模型 ID）'],
+      ['额外模型', (config.extra_models || []).join(', ') || '无'],
+      ['自定义网关', config.allow_custom_base_url ? '已允许（高级）' : '仅官方 CloudBase 域名'],
+      ['请求超时', (config.request_timeout_seconds || 0) + ' 秒']
+    ];
+    byId('configGrid').innerHTML = rows.map(function (row) {
+      return '<div><dt>' + escapeHtml(row[0]) + '</dt><dd>' + escapeHtml(row[1]) + '</dd></div>';
+    }).join('');
+    var errorNode = byId('configError');
+    if (config.error) {
+      errorNode.textContent = config.error;
+      errorNode.classList.remove('hidden');
+    } else {
+      errorNode.textContent = '';
+      errorNode.classList.add('hidden');
+    }
+  }
+
+  function renderState(state) {
+    currentState = state;
+    var badge = byId('statusBadge');
+    if (state.config && state.config.configured) {
+      badge.textContent = '已配置';
+      badge.className = 'badge ok';
+    } else {
+      badge.textContent = '待配置';
+      badge.className = 'badge warn';
+    }
+    renderGovernance(state.governance || {});
+    renderPack(state.pack || {});
+    renderModels(state.models || []);
+    renderPhases(state.phases || []);
+    renderUsage(state.usage || {});
+    renderConfig(state.config || {});
+  }
+
+  function setLoading(value) {
+    loading = value;
+    var button = byId('refreshBtn');
+    if (button) {
+      button.disabled = value;
+      button.textContent = value ? '刷新中…' : '刷新';
+    }
+  }
+
+  function loadState() {
+    if (loading) return;
+    setLoading(true);
+    showLoadError('');
+    requestState().then(function (state) {
+      hideKeyBar();
+      renderState(state);
+    }).catch(function (error) {
+      var message = (error && error.message) ? error.message : '读取面板数据失败';
+      showLoadError(message);
+      if (error && error.code === 'missing_key') {
+        showKeyBar('请填写 CPA 管理密钥。', false);
+      }
+      if (!currentState) {
+        var badge = byId('statusBadge');
+        badge.textContent = '未连接';
+        badge.className = 'badge neutral';
+      }
+    }).finally(function () {
+      setLoading(false);
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    byId('refreshBtn').addEventListener('click', function () { loadState(); });
+    byId('changeKeyBtn').addEventListener('click', function () {
+      var bar = byId('keyBar');
+      if (bar && !bar.classList.contains('hidden')) {
+        hideKeyBar();
+      } else {
+        var input = byId('keyInput');
+        if (input && !input.value.trim()) {
+          var existing = autoKey();
+          if (existing) input.value = existing;
+        }
+        showKeyBar('密钥仅在当前页面内存中用于请求管理接口，不写入共享 localStorage。', true);
+      }
+    });
+    byId('saveKeyBtn').addEventListener('click', saveManualKey);
+    byId('keyInput').addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') saveManualKey();
+    });
+    loadState();
+  });
+})();
+</script>
+</body>
+</html>

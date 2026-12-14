@@ -1,0 +1,140 @@
+# Tencent CloudBase AI for CLIProxyAPI
+
+独立的 CPA 原生动态插件（Go / C ABI / Schema 10）。它把腾讯云开发（CloudBase）的文本模型以 Chat Completions 协议接入 CPA，并附带一个「云开发 AI 资源包」管理面板，用来查看成长计划公告额度、模型清单、来源治理规则和本插件本地请求统计。
+
+> **重要：先看来源治理规则**
+>
+> 腾讯云官方《关于“小程序成长计划”AI 资源包调用来源的治理公告》明确自 **2026-12-21** 起收紧免费额度来源。允许来源只有三类：
+>
+> 1. 小程序基础库（`wx.cloud.extend.AI`）
+> 2. 小程序调用云函数 / 云托管（必须传递真实小程序用户身份）
+> 3. 云开发控制台
+>
+> CPA 通过 Server API Key / HTTP 直调属于**非允许来源**，不会抵扣成长计划赠送 Token 或生图额度。非允许来源会改为从**资源点套餐**扣除，且要求模型已在云开发控制台启用；模型未启用或套餐无法抵扣（例如配额制套餐）时会调用失败。本插件不绕过、不规避也不声称可以使用赠送额度。
+
+官方参考：
+
+- [AI 资源包调用来源治理公告](https://docs.cloudbase.net/ai/ai-inspire-plan-usage-governance)
+- [小程序成长计划 AI 资源包](https://docs.cloudbase.net/ai/ai-inspire-plan)
+- [小程序成长计划使用指南](https://docs.cloudbase.net/ai/ai-inspire-plan-guide)
+- [CloudBase 文本模型 HTTP API](https://docs.cloudbase.net/http-api/ai-model/call-llm)
+- [CloudBase 可用模型与能力](https://docs.cloudbase.net/ai/available-models)
+
+## 功能
+
+| 能力 | 说明 |
+| --- | --- |
+| `model_provider` | 暴露二期成长计划 4 个文本模型，默认前缀 `cloudbase/`；可配置 `extra_models` 增加已开通的 CloudBase 模型 |
+| `model_router` | 将本插件暴露的模型直接路由到自身静态执行器，不依赖 OAuth 凭据文件 |
+| `executor` | 调用 `https://{env_id}.api.tcloudbasegateway.com/v1/ai/cloudbase/chat/completions`，支持非流式与 SSE 流式 |
+| `management_api` | 提供受保护的状态接口 `/v0/management/cloudbase-ai/api/state` 与静态面板 `/v0/resource/plugins/cloudbase-ai/panel` |
+| 本地统计 | 记录本次插件加载期间的请求数、成功率与上游 `usage` Token；不伪造官方资源包余额 |
+
+Responses 与 Anthropic Messages 由 CPA 内核转换到插件声明的 `chat-completions` 协议。
+
+## 资源包速览
+
+资源包自申请成功之日起 **6 个月有效**，仅限公告允许来源使用。下面额度来自截图与官方成长计划公告，为账号权益总额度，不代表当前剩余量。
+
+| 周期 | 时间范围 | Token 额度 | 图片生成额度 | 当期文本模型 |
+| --- | --- | --- | --- | --- |
+| 一期 | 2026-01-01 ~ 2026-06-30 | 1 亿 | 1 万张 | `hunyuan-2.0-thinking-20251109`、`hunyuan-2.0-instruct-20251111`、`hunyuan-turbos-latest`、`hunyuan-t1-latest`（已下线） |
+| 二期 | 2026-07-01 ~ 2026-12-31 | 10 亿 | 10 万张 | `hy4-flash`、`hy4`、`deepseek-v4.1-flash`、`deepseek-v4.1-flash-1017`、`hy3-preview`（已下线）、`hy4-preview`（已下线）、`hy3`（已下线） |
+
+二期生图模型：`hy-image-v3.5-preview`（`HY-Image-3.0-Plus-4090-Tob-v1.0`、`HY-Image-v3.0-I2I-Tob-v1.0.1` 已下线）。生图接口不支持付费资源点抵扣，且第三方直连不属于来源治理允许来源，因此本插件**不注册生图模型**。
+
+## 接入模型
+
+| 上游模型 ID | 对外默认 ID | 上下文 | 最大输出 | 输入 | 能力 |
+| --- | --- | --- | --- | --- | --- |
+| `hy4-flash` | `cloudbase/hy4-flash` | 1,048,576 | 65,536 | 文本 + 图片 | 工具调用、深度思考（默认开启） |
+| `hy4` | `cloudbase/hy4` | 1,048,576 | 65,536 | 文本 + 图片 | 工具调用、深度思考（默认开启） |
+| `deepseek-v4.1-flash` | `cloudbase/deepseek-v4.1-flash` | 1,048,576 | 393,216 | 文本 + 图片 | 工具调用、思考/非思考切换 |
+| `deepseek-v4.1-flash-1017` | `cloudbase/deepseek-v4.1-flash-1017` | 1,048,576 | 393,216 | 文本 + 图片 | DeepSeek V4.1 Flash 1017 快照 |
+
+这些模型是静态目录：是否可调用取决于环境是否启用了对应模型、当前套餐与资源点余额，以及调用来源是否符合官方治理规则。`extra_models` 可额外加入模型 ID（英文逗号分隔），但规格与可用性仍以控制台为准。
+
+## 安装
+
+从 [Releases](https://github.com/wenbaolu6666-design/cpa-plugin-cloudbase-ai/releases) 下载对应平台压缩包并解压，在 EasyCLIProxyAPI「插件 → 本地安装」选择 `cloudbase-ai.dll` / `.so` / `.dylib`；也可手工放入 `<CPA 数据目录>/plugins/<os>/<arch>/`，命名为 `cloudbase-ai-v<版本>.dll`。
+
+要求：
+
+- CPA 核心 8.1.12 或兼容版本（插件 Schema 10）
+- 用于直连的 CloudBase 环境与资源点套餐；或仅使用面板查看公告与统计
+
+## 配置
+
+在 EasyCLIProxyAPI 的插件配置中填写：
+
+| 字段 | 默认 | 说明 |
+| --- | --- | --- |
+| `env_id` | 空 | 云开发环境 ID，例如 `prod-xxxxx`；必须是单标签 DNS 名称。只做自定义 `base_url` 测试时可留空 |
+| `api_key` | 空 | 云开发控制台「环境配置 → API Key 管理」创建的服务端 API Key（长期有效，推荐） |
+| `access_token` | 空 | 可选：C 端 AccessToken，默认 2 小时有效；只有未填 `api_key` 时使用 |
+| `region` | `cn` | `cn`（国内 `api.tcloudbasegateway.com`）或 `intl`（海外 `api.intl.tcloudbasegateway.com`） |
+| `model_group` | `cloudbase` | CloudBase AI 模型分组（单路径段）；旧分组 `hunyuan-v3` 已随 `hy3` 下线 |
+| `model_prefix` | `cloudbase` | 对外模型前缀；留空则直接暴露上游模型 ID |
+| `extra_models` | 空 | 可选额外模型 ID，多个用英文逗号分隔；会应用相同前缀 |
+| `base_url` | 空 | 可选自定义网关根地址；默认仅允许官方 CloudBase 网关（`*.api.tcloudbasegateway.com` 等）且必须使用 HTTPS，非默认端口会被拒绝 |
+| `allow_custom_base_url` | `false` | 高级选项：显式允许非官方 `base_url`，或在回环地址使用 HTTP 做本机模拟测试；开启后请确认目标可信 |
+| `request_timeout_seconds` | `600` | 单次上游请求超时秒数 |
+
+获取 API Key 后，还需要：
+
+1. 确认当前环境使用**资源点套餐**（配额制套餐无法抵扣非允许来源调用）。
+2. 在控制台「AI → 文本模型」启用要调用的模型。
+3. 确认 `env_id` 与网关区域匹配。旧的 `hunyuan-v3` 分组会随 `hy3` 下线，本插件固定使用 `cloudbase` 分组。
+
+## 管理面板
+
+启用插件后，左侧菜单会出现「云开发 AI 资源包」。面板通过受保护的 CPA 管理接口读取数据；在 EasyCLIProxyAPI 内会自动读取注入的管理密钥，外部浏览器需手动填入 CPA 管理密钥。页面包含：
+
+- 来源治理公告提醒与当前是否已生效
+- 一期 / 二期权益与模型对照
+- 当前接入 CPA 的文本模型与规格
+- 本次插件加载期间的请求数、成功/失败和 Token 统计
+- 配置状态、脱敏凭据状态与官方控制台跳转链接
+
+面板资源本身只返回静态 HTML，不包含 API Key、AccessToken 或配置值；所有状态数据都来自需要管理鉴权的 `/v0/management/cloudbase-ai/api/state`，且只返回凭据是否已配置的布尔状态。页面不会自动发起上游模型请求，也不会消耗额度。
+
+## 手动验证
+
+```bash
+curl http://127.0.0.1:8317/v1/models
+```
+
+应出现 `cloudbase/hy4-flash` 等 4 个模型。
+
+```bash
+curl http://127.0.0.1:8317/v1/chat/completions \
+  -H "Authorization: Bearer <CPA客户端Key>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "cloudbase/hy4-flash",
+    "messages": [{"role": "user", "content": "你好"}],
+    "stream": false
+  }'
+```
+
+流式请求需要 `"stream": true`；插件会向上游显式发送 `Accept: text/event-stream`，避免网关 60 秒超时。
+
+## 开发与验证
+
+```bash
+gofmt -w .
+CGO_ENABLED=0 go test ./internal/...
+CGO_ENABLED=0 go vet ./internal/...
+node tools/panel.test.cjs
+```
+
+跨平台 `c-shared` 动态库统一由 GitHub Actions 构建；本机不要求安装 MinGW 或 clang 工具链。工作流支持手动 `build_only` 测试构建，测试版本号必须写入 `CHANGELOG.md`，不得复用正式版本号。
+
+## 安全边界
+
+- API Key / AccessToken 只放在插件配置中，不写入面板 HTML、管理接口响应或日志；错误文本会主动脱敏。
+- 不跟随 HTTP 重定向，避免凭据跨主机泄露；`base_url` 默认仅允许官方 CloudBase 网关，非官方域名必须显式开启 `allow_custom_base_url`，且仅 HTTPS 或回环 HTTP 可用。
+- 不自动重试 429、认证失败或访问拒绝；上游返回的 `Retry-After` 仅作为错误提示透传。
+- 请求模型、路由模型保持带前缀的对外 ID；响应体 `model` 归一为实际上游基础模型，便于 CPA 用量统计区分真实模型。
+- 管理面板的管理密钥不写入共享 `localStorage`；在 EasyCLIProxyAPI 内由宿主注入，外部浏览器只保存在当前页面内存中。
+- 本插件为第三方独立插件，与腾讯、微信无隶属关系。CloudBase 接口、模型与治理规则可能调整，以官方最新文档为准。
