@@ -3,6 +3,7 @@ package pluginapi
 import (
 	"net/http"
 	"net/url"
+	"time"
 )
 
 const SchemaVersion uint32 = 10
@@ -126,6 +127,101 @@ type ModelRouteResponse struct {
 	Target      string
 	TargetModel string
 	Reason      string
+}
+
+type AuthData struct {
+	Provider         string
+	ID               string
+	FileName         string
+	Label            string
+	Prefix           string
+	ProxyURL         string
+	Disabled         bool
+	StorageJSON      []byte
+	Metadata         map[string]any
+	Attributes       map[string]string
+	NextRefreshAfter time.Time
+}
+
+type AuthParseRequest struct {
+	Provider string
+	Path     string
+	FileName string
+	RawJSON  []byte
+	Host     HostConfigSummary
+}
+
+type AuthParseResponse struct {
+	Handled bool
+	Auth    AuthData
+	Auths   []AuthData
+}
+
+type AuthProviderEntry struct {
+	Identifier string `json:"identifier"`
+	Name       string `json:"name,omitempty"`
+	Logo       string `json:"logo,omitempty"`
+}
+
+type AuthLoginStartRequest struct {
+	Provider string
+	BaseURL  string
+	Host     HostConfigSummary
+	Metadata map[string]any
+}
+
+type AuthLoginStartResponse struct {
+	Provider  string
+	URL       string
+	State     string
+	ExpiresAt time.Time
+	Metadata  map[string]any
+}
+
+type AuthLoginStatus string
+
+const (
+	AuthLoginStatusPending AuthLoginStatus = "pending"
+	AuthLoginStatusSuccess AuthLoginStatus = "success"
+	AuthLoginStatusError   AuthLoginStatus = "error"
+)
+
+type AuthLoginPollRequest struct {
+	Provider string
+	State    string
+	Host     HostConfigSummary
+	Metadata map[string]any
+}
+
+type AuthLoginPollResponse struct {
+	Status  AuthLoginStatus
+	Message string
+	Auth    AuthData
+	Auths   []AuthData
+}
+
+type AuthRefreshRequest struct {
+	AuthID       string
+	AuthProvider string
+	StorageJSON  []byte
+	Metadata     map[string]any
+	Attributes   map[string]string
+	Host         HostConfigSummary
+}
+
+type AuthRefreshResponse struct {
+	Auth             AuthData
+	NextRefreshAfter time.Time
+}
+
+type AuthModelRequest struct {
+	Plugin       Metadata
+	AuthID       string
+	AuthProvider string
+	StorageJSON  []byte
+	Metadata     map[string]any
+	Attributes   map[string]string
+	Host         HostConfigSummary
 }
 
 type ExecutorRequest struct {

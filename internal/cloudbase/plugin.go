@@ -23,7 +23,7 @@ const (
 )
 
 // Version is overridden at build time through -ldflags -X.
-var Version = "0.1.1"
+var Version = "0.2.0"
 
 // HostCallFunc invokes a CPA host callback and returns its raw JSON envelope.
 type HostCallFunc func(method string, payload []byte) ([]byte, error)
@@ -36,6 +36,7 @@ type rpcRegistration struct {
 
 type rpcCapabilities struct {
 	ModelProvider         bool                         `json:"model_provider"`
+	AuthProvider          bool                         `json:"auth_provider"`
 	ModelRouter           bool                         `json:"model_router"`
 	Executor              bool                         `json:"executor"`
 	ExecutorModelScope    pluginapi.ExecutorModelScope `json:"executor_model_scope,omitempty"`
@@ -76,6 +77,16 @@ type Plugin struct {
 	usageEndpoint   string
 	officialUsageMu sync.RWMutex
 	officialUsage   *OfficialUsageResult
+
+	oauthEndpoint         string
+	oauthRefreshEndpoint  string
+	oauthAuthBaseOverride string
+	envAPIEndpoint        string
+	oauthMu               sync.Mutex
+	oauthLogins           map[string]*oauthLoginSession
+	oauthRefreshMu        sync.Mutex
+	oauthRefreshes        map[string]*oauthRefreshFlight
+	oauthRecent           map[string]recentOAuthRefresh
 }
 
 func NewPlugin(hostCall HostCallFunc) *Plugin {
@@ -89,13 +100,16 @@ func NewPlugin(hostCall HostCallFunc) *Plugin {
 		transport = cloned
 	}
 	return &Plugin{
-		ctx:           ctx,
-		cancel:        cancel,
-		hostCall:      hostCall,
-		cfg:           DefaultConfig(),
-		stats:         newUsageStats(),
-		nowFn:         time.Now,
-		usageEndpoint: tcbAPIEndpoint,
+		ctx:            ctx,
+		cancel:         cancel,
+		hostCall:       hostCall,
+		cfg:            DefaultConfig(),
+		stats:          newUsageStats(),
+		nowFn:          time.Now,
+		usageEndpoint:  tcbAPIEndpoint,
+		oauthLogins:    make(map[string]*oauthLoginSession),
+		oauthRefreshes: make(map[string]*oauthRefreshFlight),
+		oauthRecent:    make(map[string]recentOAuthRefresh),
 		client: &http.Client{
 			Transport: transport,
 			CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -142,11 +156,34 @@ func (p *Plugin) HandleMethod(method string, raw []byte) (any, error) {
 	case pluginabi.MethodModelStatic:
 		return p.handleModelStatic(raw)
 	case pluginabi.MethodModelForAuth:
-		return pluginapi.ModelResponse{Provider: ProviderID, Models: []pluginapi.ModelInfo{}}, nil
+		return p.modelsForOAuth(raw)
 	case pluginabi.MethodModelRoute:
 		return p.handleModelRoute(raw)
+	case pluginabi.MethodAuthIdentifier:
+		return map[string]any{
+			"identifier":           ProviderID,
+			"identifiers":          []string{ProviderID},
+			"credential_providers": []string{ProviderID},
+			"entries": []pluginapi.AuthProviderEntry{{
+				Identifier: ProviderID,
+				Name:       "腾讯云开发 CloudBase",
+				Logo:       pluginLogo,
+			}},
+		}, nil
+	case pluginabi.MethodAuthParse:
+		return p.parseOAuthAuth(raw)
+	case pluginabi.MethodAuthLoginStart:
+		return p.startOAuthLogin(raw)
+	case pluginabi.MethodAuthLoginPoll:
+		return p.pollOAuthLogin(raw)
+	case pluginabi.MethodAuthRefresh:
+		return p.refreshOAuthAuth(raw)
 	case pluginabi.MethodExecutorIdentifier:
-		return map[string]any{"identifier": ProviderID, "identifiers": []string{ProviderID}}, nil
+		return map[string]any{
+			"identifier":           ProviderID,
+			"identifiers":          []string{ProviderID},
+			"credential_providers": []string{ProviderID},
+		}, nil
 	case pluginabi.MethodExecutorExecute:
 		if !p.beginRequest() {
 			return nil, pluginabi.NewError("plugin_quiesced", "CloudBase AI plugin is quiescing", http.StatusServiceUnavailable)
@@ -180,6 +217,7 @@ func (p *Plugin) quiesce() {
 	p.lifecycleMu.Lock()
 	p.quiescing = true
 	p.lifecycleMu.Unlock()
+	p.closeOAuthLogins()
 }
 
 func (p *Plugin) shutdown() {
@@ -282,9 +320,10 @@ func (p *Plugin) registration() rpcRegistration {
 		},
 		Capabilities: rpcCapabilities{
 			ModelProvider:         true,
-			ModelRouter:           true,
+			AuthProvider:          true,
+			ModelRouter:           false,
 			Executor:              true,
-			ExecutorModelScope:    pluginapi.ExecutorModelScopeStatic,
+			ExecutorModelScope:    pluginapi.ExecutorModelScopeOAuth,
 			ExecutorInputFormats:  []string{"chat-completions"},
 			ExecutorOutputFormats: []string{"chat-completions"},
 			ManagementAPI:         true,
@@ -298,19 +337,19 @@ func pluginConfigFields() []pluginapi.ConfigField {
 			Name:        "env_id",
 			Type:        pluginapi.ConfigFieldTypeString,
 			Default:     "",
-			Description: "云开发环境 ID（如 prod-xxxxx）；使用自定义 base_url 时可以留空",
+			Description: "可选：指定云开发环境 ID；留空时在账号授权后自动读取账号下的环境列表",
 		},
 		{
 			Name:        "api_key",
 			Type:        pluginapi.ConfigFieldTypeString,
 			Default:     "",
-			Description: "云开发控制台「环境配置 → API Key 管理」创建的服务端 API Key（推荐，长期有效）",
+			Description: "旧版兼容字段：服务端 API Key；标准使用方式是通过「账号授权」登录腾讯云",
 		},
 		{
 			Name:        "access_token",
 			Type:        pluginapi.ConfigFieldTypeString,
 			Default:     "",
-			Description: "可选：C 端 AccessToken（默认 2 小时有效）；仅在未填 API Key 时使用",
+			Description: "旧版兼容字段：C 端 AccessToken（默认 2 小时有效）",
 		},
 		{
 			Name:        "region",

@@ -13,7 +13,7 @@ import (
 //go:embed panel.html
 var panelHTML []byte
 
-const governanceEffectiveDate = "2026-12-21"
+const governanceEffectiveDate = "2026-12-24"
 
 type panelConfigState struct {
 	EnvID                 string   `json:"env_id,omitempty"`
@@ -29,6 +29,7 @@ type panelConfigState struct {
 	AllowCustomBaseURL    bool     `json:"allow_custom_base_url"`
 	RequestTimeoutSeconds int      `json:"request_timeout_seconds"`
 	Configured            bool     `json:"configured"`
+	OAuthRequired         bool     `json:"oauth_required,omitempty"`
 	Error                 string   `json:"error,omitempty"`
 }
 
@@ -253,10 +254,15 @@ func (p *Plugin) buildPanelState() panelState {
 	}
 	if !configState.Configured && configState.Error == "" {
 		if credentialSource == "none" {
-			configState.Error = "尚未配置 api_key 或 access_token"
+			configState.OAuthRequired = true
+			configState.Error = "尚未登录腾讯云账号；请返回插件列表点击「账号授权」"
 		} else {
 			configState.Error = "尚未配置有效的 env_id 或 base_url"
 		}
+	}
+	if !configState.Configured && credentialSource == "none" && !configState.OAuthRequired {
+		configState.OAuthRequired = true
+		configState.Error = "尚未登录腾讯云账号；请返回插件列表点击「账号授权」"
 	}
 
 	officialUsage := panelOfficialUsageState{
@@ -325,7 +331,7 @@ func (p *Plugin) buildPanelState() panelState {
 		EffectiveDate: governanceEffectiveDate,
 		Active:        dateKey(now) >= governanceEffectiveDate,
 		DaysUntil:     daysUntil(now, governanceEffectiveDate),
-		Summary:       "自 2026-12-21 起，平台收紧成长计划 AI 资源包调用来源：仅小程序基础库、小程序调用云函数/云托管（携带真实小程序用户身份）和云开发控制台可以消耗赠送额度。CPA 直连属于非允许来源，不会抵扣成长计划赠送额度；请改用资源点套餐并在控制台启用对应模型，否则调用失败。",
+		Summary:       "自 2026-12-24 起，平台收紧成长计划 AI 资源包调用来源：仅小程序基础库、小程序调用云函数/云托管（携带真实小程序用户身份）和云开发控制台可以消耗赠送额度。CPA 直连属于非允许来源，不会抵扣成长计划赠送额度；请改用资源点套餐并在控制台启用对应模型，否则调用失败。",
 		Allowed: []string{
 			"小程序基础库（wx.cloud.extend.AI）",
 			"小程序调用云函数 / 云托管（需传递小程序用户身份）",

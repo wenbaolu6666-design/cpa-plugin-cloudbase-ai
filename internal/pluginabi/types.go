@@ -20,6 +20,12 @@ const (
 	MethodModelForAuth = "model.for_auth"
 	MethodModelRoute   = "model.route"
 
+	MethodAuthIdentifier = "auth.identifier"
+	MethodAuthParse      = "auth.parse"
+	MethodAuthLoginStart = "auth.login.start"
+	MethodAuthLoginPoll  = "auth.login.poll"
+	MethodAuthRefresh    = "auth.refresh"
+
 	MethodExecutorIdentifier    = "executor.identifier"
 	MethodExecutorExecute       = "executor.execute"
 	MethodExecutorExecuteStream = "executor.execute_stream"
@@ -31,6 +37,7 @@ const (
 
 	MethodHostStreamEmit  = "host.stream.emit"
 	MethodHostStreamClose = "host.stream.close"
+	MethodHostAuthSave    = "host.auth.save"
 )
 
 type Envelope struct {

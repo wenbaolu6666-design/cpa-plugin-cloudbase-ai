@@ -95,7 +95,7 @@ func TestPanelStateOnLaunchDate(t *testing.T) {
 	if state.Pack.DaysToPhaseEnd != 17 {
 		t.Fatalf("days to phase end = %d, want 17", state.Pack.DaysToPhaseEnd)
 	}
-	if state.Governance.Active || state.Governance.DaysUntil != 6 || state.Governance.EffectiveDate != "2026-12-21" {
+	if state.Governance.Active || state.Governance.DaysUntil != 9 || state.Governance.EffectiveDate != "2026-12-24" {
 		t.Fatalf("governance = %#v", state.Governance)
 	}
 	if len(state.Governance.Allowed) != 3 || !strings.Contains(state.Governance.Denied, "第三方 HTTP") {
@@ -114,12 +114,12 @@ func TestPanelStateOnLaunchDate(t *testing.T) {
 
 func TestGovernanceActiveOnEffectiveDate(t *testing.T) {
 	p := NewPlugin(nil)
-	fixedNow(t, p, "2026-12-21")
+	fixedNow(t, p, "2026-12-24")
 	state := p.buildPanelState()
 	if !state.Governance.Active || state.Governance.DaysUntil != 0 {
 		t.Fatalf("governance = %#v", state.Governance)
 	}
-	if state.Governance.EffectiveDate != "2026-12-21" {
+	if state.Governance.EffectiveDate != "2026-12-24" {
 		t.Fatalf("effective date = %q", state.Governance.EffectiveDate)
 	}
 }
@@ -197,11 +197,11 @@ func TestPanelHTMLHasNoRemoteDependencies(t *testing.T) {
 func TestGovernanceUsesShanghaiCalendarDate(t *testing.T) {
 	p := NewPlugin(nil)
 	p.nowFn = func() time.Time {
-		return time.Date(2026, 12, 20, 17, 0, 0, 0, time.UTC)
+		return time.Date(2026, 12, 23, 17, 0, 0, 0, time.UTC)
 	}
 	state := p.buildPanelState()
 	if !state.Governance.Active || state.Governance.DaysUntil != 0 {
-		t.Fatalf("Shanghai Dec 21 01:00 should activate governance: %#v", state.Governance)
+		t.Fatalf("Shanghai Dec 24 01:00 should activate governance: %#v", state.Governance)
 	}
 	if state.Phases[1].Current != true {
 		t.Fatalf("current phase flags = %#v", state.Phases)

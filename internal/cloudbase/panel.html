@@ -105,7 +105,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:8px 0 0}
       <div>
         <div class="eyebrow">TENCENT CLOUDBASE · CPA PLUGIN</div>
         <h1>云开发 AI 资源包</h1>
-        <p class="sub">查看成长计划公告额度、模型清单与插件本地请求统计。实际余额、模型启用状态与扣费以腾讯云云开发控制台为准。</p>
+    <p class="sub">通过插件列表的「账号授权」登录腾讯云，自动读取云开发环境并接入模型；实际余额、模型启用状态与扣费以腾讯云云开发控制台为准。</p>
       </div>
     </div>
     <div class="hero-actions">
@@ -134,7 +134,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:8px 0 0}
       <div><span class="alert-icon">!</span><h2 id="govTitle">来源治理提醒</h2></div>
       <span id="govBadge" class="badge warn">加载中…</span>
     </div>
-    <p id="govSummary" class="gov-summary">自 2026-12-21 起，平台收紧成长计划 AI 资源包调用来源。正在读取公告规则…</p>
+    <p id="govSummary" class="gov-summary">自 2026-12-24 起，平台收紧成长计划 AI 资源包调用来源。正在读取公告规则…</p>
     <div class="gov-grid">
       <div><h3>可抵扣成长计划额度</h3><ul id="allowedSources"><li>读取中…</li></ul></div>
       <div><h3>非允许来源</h3><p id="deniedSources">读取中…</p></div>
@@ -168,7 +168,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:8px 0 0}
         <tbody id="phasesBody"><tr><td colspan="5" class="muted">读取中…</td></tr></tbody>
       </table>
     </div>
-    <p class="note">生图接口未注册为 CPA 模型：官方生图端点只支持成长计划资源包抵扣，且 12 月 21 日后第三方 HTTP 直连不属于允许来源；模型未启用或无法抵扣时也会调用失败。</p>
+    <p class="note">生图接口未注册为 CPA 模型：官方生图端点只支持成长计划资源包抵扣，且 12 月 24 日后第三方 HTTP 直连不属于允许来源；模型未启用或无法抵扣时也会调用失败。</p>
   </section>
 
   <section class="grid five" aria-label="本插件本地统计">
@@ -541,6 +541,9 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:8px 0 0}
     if (config.configured) {
       badge.textContent = '可用';
       badge.className = 'badge ok';
+    } else if (config.oauth_required) {
+      badge.textContent = '需账号授权';
+      badge.className = 'badge warn';
     } else {
       badge.textContent = '待配置';
       badge.className = 'badge warn';

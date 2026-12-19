@@ -11,7 +11,9 @@ new Function(scripts[0]);
 
 assert.ok(html.includes('云开发 AI 资源包'));
 assert.ok(html.includes('来源治理提醒'));
-assert.ok(html.includes('2026-12-21'));
+assert.ok(html.includes('2026-12-24'));
+assert.ok(html.includes('账号授权'), 'missing OAuth account authorization guidance');
+assert.ok(html.includes('oauth_required'), 'missing OAuth required badge state');
 assert.ok(html.includes('/v0/management/cloudbase-ai/api/state'));
 assert.ok(html.includes('/v0/management/cloudbase-ai/api/official-usage'));
 assert.ok(html.includes('Authorization'));

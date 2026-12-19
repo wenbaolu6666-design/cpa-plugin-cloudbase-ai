@@ -71,11 +71,11 @@ func TestRegistrationCapabilities(t *testing.T) {
 		t.Fatalf("config fields = %#v", reg.Metadata.ConfigFields)
 	}
 	caps := reg.Capabilities
-	if !caps.ModelProvider || !caps.ModelRouter || !caps.Executor || !caps.ManagementAPI {
+	if !caps.ModelProvider || !caps.AuthProvider || caps.ModelRouter || !caps.Executor || !caps.ManagementAPI {
 		t.Fatalf("capabilities = %#v", caps)
 	}
-	if caps.ExecutorModelScope != "static" {
-		t.Fatalf("executor model scope = %q, want static", caps.ExecutorModelScope)
+	if caps.ExecutorModelScope != "oauth" {
+		t.Fatalf("executor model scope = %q, want oauth", caps.ExecutorModelScope)
 	}
 	if len(caps.ExecutorInputFormats) != 1 || caps.ExecutorInputFormats[0] != "chat-completions" {
 		t.Fatalf("input formats = %#v", caps.ExecutorInputFormats)

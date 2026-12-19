@@ -52,7 +52,13 @@ func (p *Plugin) handleExecute(raw []byte) (any, error) {
 		p.stats.recordFailure(req.Model, err.Message, p.now())
 		return nil, err
 	}
-	resp, cancel, err := p.openUpstream(req.ExecutorRequest, model, cfg, false)
+	cfg, oauthCred, err := p.resolveExecutionConfig(req.ExecutorRequest, cfg)
+	if err != nil {
+		pluginErr := ensurePluginError(err, cfg)
+		p.stats.recordFailure(model.ExposedID, pluginErr.Message, p.now())
+		return nil, pluginErr
+	}
+	resp, cancel, err := p.openUpstream(req.ExecutorRequest, model, cfg, oauthCred, false)
 	if err != nil {
 		pluginErr := ensurePluginError(err, cfg)
 		p.stats.recordFailure(model.ExposedID, pluginErr.Message, p.now())
@@ -102,7 +108,13 @@ func (p *Plugin) handleExecuteStream(raw []byte) (any, error) {
 		p.stats.recordFailure(model.ExposedID, err.Message, p.now())
 		return nil, err
 	}
-	resp, cancel, err := p.openUpstream(req.ExecutorRequest, model, cfg, true)
+	cfg, oauthCred, err := p.resolveExecutionConfig(req.ExecutorRequest, cfg)
+	if err != nil {
+		pluginErr := ensurePluginError(err, cfg)
+		p.stats.recordFailure(model.ExposedID, pluginErr.Message, p.now())
+		return nil, pluginErr
+	}
+	resp, cancel, err := p.openUpstream(req.ExecutorRequest, model, cfg, oauthCred, true)
 	if err != nil {
 		pluginErr := ensurePluginError(err, cfg)
 		p.stats.recordFailure(model.ExposedID, pluginErr.Message, p.now())
@@ -121,8 +133,8 @@ func (p *Plugin) handleExecuteStream(raw []byte) (any, error) {
 	return rpcExecutorStreamResponse{Headers: responseHeaders(resp.Header, true)}, nil
 }
 
-func (p *Plugin) openUpstream(req pluginapi.ExecutorRequest, model catalogModel, cfg Config, stream bool) (*http.Response, context.CancelFunc, error) {
-	if !cfg.Configured() {
+func (p *Plugin) openUpstream(req pluginapi.ExecutorRequest, model catalogModel, cfg Config, oauthCred *oauthCredential, stream bool) (*http.Response, context.CancelFunc, error) {
+	if oauthCred == nil && !cfg.Configured() {
 		if _, err := cfg.CompletionEndpoint(); err != nil {
 			return nil, nil, pluginabi.NewError("not_configured", "CloudBase AI 配置无效: "+err.Error(), http.StatusServiceUnavailable)
 		}
@@ -136,13 +148,21 @@ func (p *Plugin) openUpstream(req pluginapi.ExecutorRequest, model catalogModel,
 	if err != nil {
 		return nil, nil, pluginabi.NewError("invalid_request", err.Error(), http.StatusBadRequest)
 	}
-	token, _ := cfg.Credential()
-	httpReq, err := http.NewRequestWithContext(p.ctx, http.MethodPost, endpoint, bytes.NewReader(body))
-	if err != nil {
-		return nil, nil, pluginabi.NewError("invalid_request", "Unable to build CloudBase AI request", http.StatusBadRequest)
+	var httpReq *http.Request
+	if oauthCred != nil {
+		httpReq, err = newCloudBaseGatewayTC3Request(p.ctx, endpoint, *oauthCred, body, p.now())
+		if err != nil {
+			return nil, nil, pluginabi.NewError("invalid_request", "Unable to build CloudBase AI request", http.StatusBadRequest)
+		}
+	} else {
+		token, _ := cfg.Credential()
+		httpReq, err = http.NewRequestWithContext(p.ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+		if err != nil {
+			return nil, nil, pluginabi.NewError("invalid_request", "Unable to build CloudBase AI request", http.StatusBadRequest)
+		}
+		httpReq.Header.Set("Authorization", "Bearer "+token)
+		httpReq.Header.Set("Content-Type", "application/json")
 	}
-	httpReq.Header.Set("Authorization", "Bearer "+token)
-	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept-Encoding", "identity")
 	httpReq.Header.Set("User-Agent", "cpa-plugin-cloudbase-ai/"+Version)
 	if stream {
@@ -763,6 +783,11 @@ var (
 
 func redactSecrets(text string, cfg Config) string {
 	for _, token := range []string{cfg.APIKey, cfg.AccessToken, cfg.OfficialUsageSecretID, cfg.OfficialUsageSecretKey} {
+		if token != "" {
+			text = strings.ReplaceAll(text, token, "[REDACTED]")
+		}
+	}
+	for _, token := range cfg.runtimeSecrets {
 		if token != "" {
 			text = strings.ReplaceAll(text, token, "[REDACTED]")
 		}

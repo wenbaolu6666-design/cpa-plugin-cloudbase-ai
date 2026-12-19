@@ -1,10 +1,10 @@
 # Tencent CloudBase AI for CLIProxyAPI
 
-独立的 CPA 原生动态插件（Go / C ABI / Schema 10）。它把腾讯云开发（CloudBase）的文本模型以 Chat Completions 协议接入 CPA，并附带一个「云开发 AI 资源包」管理面板，用来查看成长计划公告额度、模型清单、来源治理规则和本插件本地请求统计。
+独立的 CPA 原生 OAuth 动态插件（Go / C ABI / Schema 10）。通过插件卡片的「账号授权」登录腾讯云，自动读取账号下的云开发环境，把 CloudBase 文本模型以 Chat Completions 协议接入 CPA，并附带「云开发 AI 资源包」管理面板。
 
 > **重要：先看来源治理规则**
 >
-> 腾讯云官方《关于“小程序成长计划”AI 资源包调用来源的治理公告》明确自 **2026-12-21** 起收紧免费额度来源。允许来源只有三类：
+> 腾讯云官方《关于“小程序成长计划”AI 资源包调用来源的治理公告》明确自 **2026-12-24** 起收紧免费额度来源。允许来源只有三类：
 >
 > 1. 小程序基础库（`wx.cloud.extend.AI`）
 > 2. 小程序调用云函数 / 云托管（必须传递真实小程序用户身份）
@@ -30,9 +30,9 @@
 
 | 能力 | 说明 |
 | --- | --- |
-| `model_provider` | 暴露二期成长计划 4 个文本模型，默认前缀 `cloudbase/`；可配置 `extra_models` 增加已开通的 CloudBase 模型 |
-| `model_router` | 将本插件暴露的模型直接路由到自身静态执行器，不依赖 OAuth 凭据文件 |
-| `executor` | 调用 `https://{env_id}.api.tcloudbasegateway.com/v1/ai/cloudbase/chat/completions`，支持非流式与 SSE 流式 |
+| `auth_provider` | 官方 OAuth 2.0 Web 回调账号授权，自动发现环境、保存临时凭据并自动续期 |
+| `model_provider` | 已授权环境自动暴露 4 个文本模型，默认前缀 `cloudbase/`；可配置 `extra_models` 增加其他模型 |
+| `executor` | 使用临时腾讯云凭证按 TC3-HMAC-SHA256 签名调用 `https://{env_id}.api.tcloudbasegateway.com/v1/ai/cloudbase/chat/completions`，支持非流式与 SSE 流式 |
 | `management_api` | 提供受保护的状态接口 `/v0/management/cloudbase-ai/api/state` 与静态面板 `/v0/resource/plugins/cloudbase-ai/panel` |
 | 本地统计 | 记录本次插件加载期间的请求数、成功率与上游 `usage` Token；不伪造官方资源包余额 |
 | 官方用量（可选） | 配置只读 CAM 子账号 SecretId/SecretKey 后，可在面板按需查询腾讯云 AI Token 监控采样合计与计费周期资源点用量；默认关闭且不会自动调用 |
@@ -72,13 +72,21 @@ Responses 与 Anthropic Messages 由 CPA 内核转换到插件声明的 `chat-co
 
 ## 配置
 
-在 EasyCLIProxyAPI 的插件配置中填写：
+## 账号授权（推荐）
+
+1. 安装并启用插件，在插件列表的 CloudBase 卡片点击 **账号授权**。
+2. 打开授权链接并在浏览器中登录腾讯云、确认设备授权。
+3. 插件自动读取账号下的云开发环境，每个环境生成一个账号；模型按账号注册，随后即可在 CPA 中调用 `cloudbase/hy4-flash` 等模型。
+
+授权使用腾讯云官方 OAuth Web 回调流程（与 CloudBase CLI 相同），临时凭证由 CPA 宿主写入凭据文件并自动刷新；不会读取或复制浏览器 Cookie。`env_id` 通常无需填写；如账号下有多个环境需要固定选择，可在插件配置中填写 `env_id`。
+
+以下字段用于旧版 API Key/AccessToken 兼容和高级设置：
 
 | 字段 | 默认 | 说明 |
 | --- | --- | --- |
-| `env_id` | 空 | 云开发环境 ID，例如 `prod-xxxxx`；必须是单标签 DNS 名称。只做自定义 `base_url` 测试时可留空 |
-| `api_key` | 空 | 云开发控制台「环境配置 → API Key 管理」创建的服务端 API Key（长期有效，推荐） |
-| `access_token` | 空 | 可选：C 端 AccessToken，默认 2 小时有效；只有未填 `api_key` 时使用 |
+| `env_id` | 空 | 可选：指定云开发环境 ID（如 `prod-xxxxx`）；留空时账号授权后自动发现账号下的环境 |
+| `api_key` | 空 | 旧版兼容：服务端 API Key；标准方式是通过「账号授权」登录 |
+| `access_token` | 空 | 旧版兼容：C 端 AccessToken，默认 2 小时有效 |
 | `region` | `cn` | `cn`（国内 `api.tcloudbasegateway.com`）或 `intl`（海外 `api.intl.tcloudbasegateway.com`） |
 | `model_group` | `cloudbase` | CloudBase AI 模型分组（单路径段）；旧分组 `hunyuan-v3` 已随 `hy3` 下线 |
 | `model_prefix` | `cloudbase` | 对外模型前缀；留空则直接暴露上游模型 ID |
@@ -92,7 +100,7 @@ Responses 与 Anthropic Messages 由 CPA 内核转换到插件声明的 `chat-co
 | `official_usage_region` | `ap-shanghai` | 目标云开发环境地域，必须与实际环境一致，例如 `ap-shanghai`、`ap-guangzhou`、`ap-beijing` |
 | `official_usage_wx_app_id` | 空 | 可选：微信云开发环境的小程序 AppID；`DescribeCurveData` 的微信环境可能要求传入 |
 
-获取 API Key 后，还需要：
+账号授权成功后，还需要：
 
 1. 确认当前环境使用**资源点套餐**（配额制套餐无法抵扣非允许来源调用）。
 2. 在控制台「AI → 文本模型」启用要调用的模型。
@@ -180,7 +188,7 @@ node tools/panel.test.cjs
 
 ## 安全边界
 
-- API Key / AccessToken 只放在插件配置中，不写入面板 HTML、管理接口响应或日志；错误文本会主动脱敏。
+- OAuth 凭据由 CPA 宿主保存在凭据目录；插件不把密钥写入面板 HTML、管理接口响应或日志，错误文本会主动脱敏。旧版 API Key / AccessToken 字段同样不会写入面板或状态接口。
 - 可选的官方用量 SecretId/SecretKey 同样只在显式点击查询时使用，固定请求 `tcb.tencentcloudapi.com`，不会透出到管理状态接口或错误详情。
 - 不跟随 HTTP 重定向，避免凭据跨主机泄露；`base_url` 默认仅允许官方 CloudBase 网关，非官方域名必须显式开启 `allow_custom_base_url`，且仅 HTTPS 或回环 HTTP 可用。
 - 不自动重试 429、认证失败或访问拒绝；上游返回的 `Retry-After` 仅作为错误提示透传。

@@ -43,6 +43,7 @@ type Config struct {
 	OfficialUsageSecretKey string
 	OfficialUsageRegion    string
 	OfficialUsageWxAppID   string
+	runtimeSecrets         []string
 }
 
 // DefaultConfig returns the documented defaults.
