@@ -192,7 +192,7 @@ func (p *Plugin) oauthAuthData(c oauthCredential, reqMeta map[string]any, reqAtt
 	fileName := strings.TrimSpace(fallbackFile)
 	if fileName == "" {
 		if path := strings.TrimSpace(attrValue(reqAttrs, "path")); path != "" {
-			fileName = filepath.Base(path)
+			fileName = authFileName(path)
 		}
 	}
 	if fileName == "" {
@@ -288,7 +288,7 @@ func (p *Plugin) parseOAuthAuth(raw []byte) (pluginapi.AuthParseResponse, error)
 	}
 	fileName := strings.TrimSpace(req.FileName)
 	if fileName == "" && strings.TrimSpace(req.Path) != "" {
-		fileName = filepath.Base(req.Path)
+		fileName = authFileName(req.Path)
 	}
 	auth := p.oauthAuthData(cred, nil, nil, "", fileName)
 	auth.StorageJSON = append([]byte(nil), req.RawJSON...)
@@ -404,7 +404,7 @@ func (p *Plugin) persistRefreshedOAuthCredential(req pluginapi.ExecutorRequest, 
 	}
 	name := ""
 	if path := strings.TrimSpace(attrValue(req.AuthAttributes, "path")); path != "" {
-		name = filepath.Base(path)
+		name = authFileName(path)
 	}
 	if name == "" {
 		authID := strings.TrimSpace(req.AuthID)
@@ -441,4 +441,8 @@ func credentialMap(cred oauthCredential) map[string]any {
 		"refresh_token": cred.RefreshToken, "uin": cred.UIN, "hash": cred.Hash, "auth_source": cred.AuthSource,
 		"env_id": cred.EnvID, "env_name": cred.EnvName, "env_region": cred.EnvRegion, "label": cred.Label,
 	}
+}
+
+func authFileName(path string) string {
+	return filepath.Base(strings.ReplaceAll(strings.TrimSpace(path), `\`, "/"))
 }
