@@ -355,6 +355,47 @@ func (p *Plugin) modelsForOAuth(raw []byte) (pluginapi.ModelResponse, error) {
 	return pluginapi.ModelResponse{Provider: ProviderID, Models: staticModelsFor(cfg, rules)}, nil
 }
 
+func (p *Plugin) oauthAccounts() []panelOAuthAccount {
+	p.hostMu.RLock()
+	hostCall := p.hostCall
+	p.hostMu.RUnlock()
+	if hostCall == nil {
+		return nil
+	}
+	raw, err := hostCall(pluginabi.MethodHostAuthList, []byte(`{}`))
+	if err != nil {
+		return nil
+	}
+	var envelope struct {
+		OK     bool             `json:"ok"`
+		Result json.RawMessage  `json:"result"`
+		Error  *pluginabi.Error `json:"error,omitempty"`
+	}
+	if json.Unmarshal(raw, &envelope) != nil || !envelope.OK {
+		return nil
+	}
+	var response pluginapi.HostAuthListResponse
+	if json.Unmarshal(envelope.Result, &response) != nil {
+		return nil
+	}
+	accounts := make([]panelOAuthAccount, 0, len(response.Files))
+	for _, file := range response.Files {
+		provider := file.Provider
+		if provider == "" {
+			provider = file.Type
+		}
+		if !strings.EqualFold(strings.TrimSpace(provider), ProviderID) {
+			continue
+		}
+		accounts = append(accounts, panelOAuthAccount{
+			ID: file.ID, Name: file.Name, Label: file.Label, Status: file.Status,
+			Disabled: file.Disabled, Unavailable: file.Unavailable,
+		})
+	}
+	sort.Slice(accounts, func(i, j int) bool { return accounts[i].ID < accounts[j].ID })
+	return accounts
+}
+
 func (p *Plugin) resolveExecutionConfig(req pluginapi.ExecutorRequest, cfg Config) (Config, *oauthCredential, error) {
 	if len(strings.TrimSpace(string(req.StorageJSON))) == 0 {
 		return cfg, nil, nil

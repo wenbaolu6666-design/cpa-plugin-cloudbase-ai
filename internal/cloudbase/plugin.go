@@ -340,18 +340,6 @@ func pluginConfigFields() []pluginapi.ConfigField {
 			Description: "可选：指定云开发环境 ID；留空时在账号授权后自动读取账号下的环境列表",
 		},
 		{
-			Name:        "api_key",
-			Type:        pluginapi.ConfigFieldTypeString,
-			Default:     "",
-			Description: "旧版兼容字段：服务端 API Key；标准使用方式是通过「账号授权」登录腾讯云",
-		},
-		{
-			Name:        "access_token",
-			Type:        pluginapi.ConfigFieldTypeString,
-			Default:     "",
-			Description: "旧版兼容字段：C 端 AccessToken（默认 2 小时有效）",
-		},
-		{
 			Name:        "region",
 			Type:        pluginapi.ConfigFieldTypeEnum,
 			Default:     "cn",

@@ -208,6 +208,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:8px 0 0}
     <div class="card-head"><h2>插件配置</h2><span id="configBadge" class="badge neutral">—</span></div>
     <dl class="config-grid" id="configGrid"></dl>
     <div id="configError" class="alert error hidden" style="margin:12px 0 0"></div>
+    <div id="oauthAccounts" style="margin-top:14px"></div>
     <div class="links">
       <a href="https://tcb.cloud.tencent.com/dev#/env/apikey" target="_blank" rel="noreferrer">API Key 管理</a>
       <a href="https://tcb.cloud.tencent.com/dev#/ai?tab=model-usage" target="_blank" rel="noreferrer">AI 模型用量</a>
@@ -536,7 +537,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:8px 0 0}
     }
   }
 
-  function renderConfig(config) {
+  function renderConfig(config, state) {
     var badge = byId('configBadge');
     if (config.configured) {
       badge.textContent = '可用';
@@ -572,6 +573,16 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:8px 0 0}
     } else {
       errorNode.textContent = '';
       errorNode.classList.add('hidden');
+    }
+    var accounts = state.oauth_accounts || [];
+    var accountsNode = byId('oauthAccounts');
+    if (accounts.length) {
+      accountsNode.innerHTML = '<h3>已授权账号</h3>' + accounts.map(function (account) {
+        var status = account.disabled ? '已停用' : (account.unavailable ? '不可用' : (account.status || '已授权'));
+        return '<p><strong>' + escapeHtml(account.label || account.id || account.name) + '</strong> · ' + escapeHtml(status) + '</p>';
+      }).join('');
+    } else {
+      accountsNode.innerHTML = '';
     }
   }
 
@@ -685,7 +696,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:8px 0 0}
     renderPhases(state.phases || []);
     renderUsage(state.usage || {});
     renderOfficialUsage(state.official_usage || {});
-    renderConfig(state.config || {});
+    renderConfig(state.config || {}, state);
   }
 
   function setLoading(value) {

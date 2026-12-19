@@ -214,6 +214,24 @@ type AuthRefreshResponse struct {
 	NextRefreshAfter time.Time
 }
 
+type HostAuthFileEntry struct {
+	ID          string    `json:"id,omitempty"`
+	AuthIndex   string    `json:"auth_index,omitempty"`
+	Name        string    `json:"name"`
+	Type        string    `json:"type,omitempty"`
+	Provider    string    `json:"provider,omitempty"`
+	Label       string    `json:"label,omitempty"`
+	Status      string    `json:"status,omitempty"`
+	Disabled    bool      `json:"disabled,omitempty"`
+	Unavailable bool      `json:"unavailable,omitempty"`
+	Path        string    `json:"path,omitempty"`
+	UpdatedAt   time.Time `json:"updated_at,omitempty"`
+}
+
+type HostAuthListResponse struct {
+	Files []HostAuthFileEntry `json:"files"`
+}
+
 type AuthModelRequest struct {
 	Plugin       Metadata
 	AuthID       string

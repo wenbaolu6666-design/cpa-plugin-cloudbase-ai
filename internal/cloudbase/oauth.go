@@ -14,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"runtime"
 	"strconv"
 	"strings"
@@ -103,6 +104,23 @@ type oauthDeviceInfo struct {
 	MAC  string `json:"mac"`
 	OS   string `json:"os"`
 	Hash string `json:"hash"`
+}
+
+func oauthSystemInfo() string {
+	hostname, _ := os.Hostname()
+	if hostname == "" {
+		hostname = "unknown"
+	}
+	platform := runtime.GOOS
+	switch platform {
+	case "windows":
+		platform = "Windows"
+	case "darwin":
+		platform = "macOS"
+	case "linux":
+		platform = "Linux"
+	}
+	return hostname + "/" + platform
 }
 
 func normalizeOAuthSite(region string) string {
@@ -195,7 +213,7 @@ func oauthDeviceIdentity() oauthDeviceInfo {
 		}
 	}
 	sum := md5.Sum([]byte(mac))
-	return oauthDeviceInfo{MAC: mac, OS: runtime.GOOS + "/" + runtime.GOARCH, Hash: hex.EncodeToString(sum[:])}
+	return oauthDeviceInfo{MAC: mac, OS: oauthSystemInfo(), Hash: hex.EncodeToString(sum[:])}
 }
 
 func (p *Plugin) postOAuthJSON(ctx context.Context, endpoint string, payload any) (int, []byte, error) {
@@ -426,16 +444,44 @@ func (p *Plugin) handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := r.URL.Query()
+	if r.Method == http.MethodPost {
+		if err := r.ParseForm(); err == nil {
+			for key := range r.PostForm {
+				query.Set(key, r.PostForm.Get(key))
+			}
+		}
+	}
 	port, _ := strconv.Atoi(strings.TrimSpace(query.Get("port")))
 	hash := strings.TrimSpace(query.Get("hash"))
 	var session *oauthLoginSession
 	p.oauthMu.Lock()
+	var fallback *oauthLoginSession
 	for _, candidate := range p.oauthLogins {
 		if candidate != nil && candidate.callbackPort == port && candidate.callbackPort > 0 && candidate.server != nil {
-			if hash != "" && candidate.deviceHash != "" && strings.EqualFold(hash, candidate.deviceHash) {
+			if hash == "" || candidate.deviceHash == "" || strings.EqualFold(hash, candidate.deviceHash) {
 				session = candidate
-				break
+			} else {
+				fallback = candidate
 			}
+		}
+	}
+	if session == nil && fallback != nil {
+		http.Error(w, "CloudBase 登录回调校验失败，请返回 ECPA 重新授权。", http.StatusBadRequest)
+		p.oauthMu.Unlock()
+		return
+	}
+	if session == nil && port == 0 {
+		for _, candidate := range p.oauthLogins {
+			if candidate != nil && candidate.server != nil && candidate.result == nil {
+				if fallback != nil {
+					fallback = nil
+					break
+				}
+				fallback = candidate
+			}
+		}
+		if fallback != nil {
+			session = fallback
 		}
 	}
 	p.oauthMu.Unlock()

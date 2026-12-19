@@ -85,8 +85,8 @@ Responses 与 Anthropic Messages 由 CPA 内核转换到插件声明的 `chat-co
 | 字段 | 默认 | 说明 |
 | --- | --- | --- |
 | `env_id` | 空 | 可选：指定云开发环境 ID（如 `prod-xxxxx`）；留空时账号授权后自动发现账号下的环境 |
-| `api_key` | 空 | 旧版兼容：服务端 API Key；标准方式是通过「账号授权」登录 |
-| `access_token` | 空 | 旧版兼容：C 端 AccessToken，默认 2 小时有效 |
+| `api_key` | 空 | 旧版原始配置字段，仍可解析但不再显示在配置表单；模型注册需要完成「账号授权」 |
+| `access_token` | 空 | 旧版原始配置字段，仍可解析但不再显示在配置表单；模型注册需要完成「账号授权」 |
 | `region` | `cn` | `cn`（国内 `api.tcloudbasegateway.com`）或 `intl`（海外 `api.intl.tcloudbasegateway.com`） |
 | `model_group` | `cloudbase` | CloudBase AI 模型分组（单路径段）；旧分组 `hunyuan-v3` 已随 `hy3` 下线 |
 | `model_prefix` | `cloudbase` | 对外模型前缀；留空则直接暴露上游模型 ID |

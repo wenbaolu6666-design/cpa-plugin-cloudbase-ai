@@ -33,6 +33,15 @@ type panelConfigState struct {
 	Error                 string   `json:"error,omitempty"`
 }
 
+type panelOAuthAccount struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Label       string `json:"label,omitempty"`
+	Status      string `json:"status,omitempty"`
+	Disabled    bool   `json:"disabled,omitempty"`
+	Unavailable bool   `json:"unavailable,omitempty"`
+}
+
 type panelModelState struct {
 	ID               string   `json:"id"`
 	Upstream         string   `json:"upstream"`
@@ -102,6 +111,7 @@ type panelState struct {
 	Pack          panelPackState          `json:"pack"`
 	Usage         usageSnapshot           `json:"usage"`
 	OfficialUsage panelOfficialUsageState `json:"official_usage"`
+	OAuthAccounts []panelOAuthAccount     `json:"oauth_accounts"`
 	Links         map[string]string       `json:"links"`
 }
 
@@ -274,6 +284,12 @@ func (p *Plugin) buildPanelState() panelState {
 		HasWxAppID:   cfg.OfficialUsageWxAppID != "",
 		Result:       p.officialUsageSnapshot(),
 	}
+	oauthAccounts := p.oauthAccounts()
+	if len(oauthAccounts) > 0 && credentialSource == "none" {
+		configState.Configured = true
+		configState.OAuthRequired = false
+		configState.Error = ""
+	}
 	if officialUsage.Enabled {
 		switch {
 		case !officialUsage.Configured:
@@ -365,6 +381,7 @@ func (p *Plugin) buildPanelState() panelState {
 		Pack:          pack,
 		Usage:         p.stats.snapshot(),
 		OfficialUsage: officialUsage,
+		OAuthAccounts: oauthAccounts,
 		Links: map[string]string{
 			"api_key":    "https://tcb.cloud.tencent.com/dev#/env/apikey",
 			"usage":      "https://tcb.cloud.tencent.com/dev#/ai?tab=model-usage",

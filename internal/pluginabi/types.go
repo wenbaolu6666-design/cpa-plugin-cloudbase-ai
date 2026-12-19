@@ -37,6 +37,7 @@ const (
 
 	MethodHostStreamEmit  = "host.stream.emit"
 	MethodHostStreamClose = "host.stream.close"
+	MethodHostAuthList    = "host.auth.list"
 	MethodHostAuthSave    = "host.auth.save"
 )
 
