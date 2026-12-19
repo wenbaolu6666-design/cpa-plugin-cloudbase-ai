@@ -34,6 +34,7 @@
 | `model_provider` | 已授权环境自动暴露 4 个文本模型，默认前缀 `cloudbase/`；可配置 `extra_models` 增加其他模型 |
 | `executor` | 使用临时腾讯云凭证按 TC3-HMAC-SHA256 签名调用 `https://{env_id}.api.tcloudbasegateway.com/v1/ai/cloudbase/chat/completions`，支持非流式与 SSE 流式 |
 | `management_api` | 保留受保护的状态接口 `/v0/management/cloudbase-ai/api/state` 与官方用量接口；不再向插件卡片注册资源面板入口 |
+| `quota_provider` | 凭据详情支持官方用量查询：展示近 7 天 Token 用量、当前计费周期资源点抵扣与按量上报；不伪造剩余余额 |
 | 本地统计 | 记录本次插件加载期间的请求数、成功率与上游 `usage` Token；不伪造官方资源包余额 |
 | 官方用量（可选） | 配置只读 CAM 子账号 SecretId/SecretKey 后，可在面板按需查询腾讯云 AI Token 监控采样合计与计费周期资源点用量；默认关闭且不会自动调用 |
 
@@ -118,6 +119,15 @@ Responses 与 Anthropic Messages 由 CPA 内核转换到插件声明的 `chat-co
 - 可选「官方用量」区域：点击“查询近 7 天 / 30 天”后展示 AI Token 监控采样合计、Prompt/Completion Token、当前计费周期资源点抵扣与按量上报
 
 面板资源本身只返回静态 HTML，不包含 API Key、AccessToken 或配置值；所有状态数据都来自需要管理鉴权的 `/v0/management/cloudbase-ai/api/state`，且只返回凭据是否已配置的布尔状态。页面不会自动发起上游模型请求，也不会消耗额度。
+
+## 凭据额度查询
+
+在 CPA 的凭据详情页点击「获取额度」时，插件使用当前 OAuth 临时 SecretId/SecretKey/Token 调用腾讯云只读接口，展示：
+
+- 近 7 天 Prompt / Completion / Total Token 监控采样合计；
+- 当前计费周期资源点套餐抵扣、资源包抵扣、按量上报和历史周期抵扣。
+
+CloudBase 未公开成长计划资源包“剩余额度”接口，因此这里显示的是官方用量与计费消耗，不是剩余余额；资源点数据存在 T+1 对账延迟，最终余额以云开发控制台为准。
 
 ## 可选：腾讯云官方用量查询
 

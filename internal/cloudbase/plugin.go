@@ -44,6 +44,7 @@ type rpcCapabilities struct {
 	ExecutorInputFormats  []string                     `json:"executor_input_formats,omitempty"`
 	ExecutorOutputFormats []string                     `json:"executor_output_formats,omitempty"`
 	ManagementAPI         bool                         `json:"management_api"`
+	QuotaProvider         bool                         `json:"quota_provider"`
 }
 
 type rpcExecutorStreamResponse struct {
@@ -179,12 +180,16 @@ func (p *Plugin) HandleMethod(method string, raw []byte) (any, error) {
 		return p.pollOAuthLogin(raw)
 	case pluginabi.MethodAuthRefresh:
 		return p.refreshOAuthAuth(raw)
-	case pluginabi.MethodExecutorIdentifier:
+	case pluginabi.MethodExecutorIdentifier, pluginabi.MethodQuotaIdentifier:
 		return map[string]any{
 			"identifier":           ProviderID,
 			"identifiers":          []string{ProviderID},
 			"credential_providers": []string{ProviderID},
 		}, nil
+	case pluginabi.MethodQuotaDescribe:
+		return pluginapi.QuotaDescribeResponse{SupportedProviders: []string{ProviderID}, DisplayName: "CloudBase AI 用量", SupportsReset: false}, nil
+	case pluginabi.MethodQuotaFetch:
+		return p.fetchQuota(raw)
 	case pluginabi.MethodExecutorExecute:
 		if !p.beginRequest() {
 			return nil, pluginabi.NewError("plugin_quiesced", "CloudBase AI plugin is quiescing", http.StatusServiceUnavailable)
@@ -328,6 +333,7 @@ func (p *Plugin) registration() rpcRegistration {
 			ExecutorInputFormats:  []string{"chat-completions"},
 			ExecutorOutputFormats: []string{"chat-completions"},
 			ManagementAPI:         true,
+			QuotaProvider:         true,
 		},
 	}
 }

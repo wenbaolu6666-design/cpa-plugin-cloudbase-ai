@@ -35,6 +35,11 @@ const (
 	MethodManagementRegister = "management.register"
 	MethodManagementHandle   = "management.handle"
 
+	MethodQuotaIdentifier = "quota.identifier"
+	MethodQuotaDescribe   = "quota.describe"
+	MethodQuotaFetch      = "quota.fetch"
+	MethodQuotaReset      = "quota.reset"
+
 	MethodHostStreamEmit  = "host.stream.emit"
 	MethodHostStreamClose = "host.stream.close"
 	MethodHostAuthList    = "host.auth.list"

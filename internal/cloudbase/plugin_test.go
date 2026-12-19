@@ -71,7 +71,7 @@ func TestRegistrationCapabilities(t *testing.T) {
 		t.Fatalf("config fields = %#v", reg.Metadata.ConfigFields)
 	}
 	caps := reg.Capabilities
-	if !caps.ModelProvider || !caps.AuthProvider || caps.ModelRouter || !caps.Executor || !caps.ManagementAPI {
+	if !caps.ModelProvider || !caps.AuthProvider || caps.ModelRouter || !caps.Executor || !caps.ManagementAPI || !caps.QuotaProvider {
 		t.Fatalf("capabilities = %#v", caps)
 	}
 	if caps.ExecutorModelScope != "oauth" {
@@ -98,6 +98,26 @@ func TestOAuthProviderDisplayName(t *testing.T) {
 	}
 	if entries[0].Identifier != ProviderID || entries[0].Name != "CloudBase" {
 		t.Fatalf("auth entry = %#v", entries[0])
+	}
+}
+
+func TestQuotaIdentifierAndDescribe(t *testing.T) {
+	p := NewPlugin(nil)
+	identifier, err := p.HandleMethod(pluginabi.MethodQuotaIdentifier, nil)
+	if err != nil {
+		t.Fatalf("quota identifier: %v", err)
+	}
+	fields, ok := identifier.(map[string]any)
+	if !ok || fields["identifier"] != ProviderID {
+		t.Fatalf("quota identifier = %#v", identifier)
+	}
+	description, err := p.HandleMethod(pluginabi.MethodQuotaDescribe, nil)
+	if err != nil {
+		t.Fatalf("quota describe: %v", err)
+	}
+	quota, ok := description.(pluginapi.QuotaDescribeResponse)
+	if !ok || len(quota.SupportedProviders) != 1 || quota.SupportedProviders[0] != ProviderID || quota.SupportsReset {
+		t.Fatalf("quota description = %#v", description)
 	}
 }
 

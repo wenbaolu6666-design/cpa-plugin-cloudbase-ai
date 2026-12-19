@@ -92,6 +92,10 @@ func (p *Plugin) queryOfficialUsage(days int) (*OfficialUsageResult, *pluginabi.
 	if !cfg.OfficialUsageEnabled {
 		return nil, pluginabi.NewError("official_usage_disabled", "官方用量查询未启用：请在插件配置开启 official_usage_enabled 并填写只读 SecretId/SecretKey", http.StatusBadRequest)
 	}
+	return p.queryOfficialUsageWithConfig(p.ctx, cfg, days)
+}
+
+func (p *Plugin) queryOfficialUsageWithConfig(ctx context.Context, cfg Config, days int) (*OfficialUsageResult, *pluginabi.Error) {
 	if cfg.OfficialUsageSecretID == "" || cfg.OfficialUsageSecretKey == "" {
 		return nil, pluginabi.NewError("official_usage_not_configured", "缺少 official_usage_secret_id 或 official_usage_secret_key", http.StatusBadRequest)
 	}
@@ -112,7 +116,7 @@ func (p *Plugin) queryOfficialUsage(days int) (*OfficialUsageResult, *pluginabi.
 	windowStart := now.AddDate(0, 0, -(days - 1)).Format("2006-01-02 00:00:00")
 	windowEnd := now.Format("2006-01-02 15:04:05")
 
-	circleRaw, pluginErr := p.callTencentTCB(p.ctx, cfg, "DescribeEnvAccountCircle", map[string]any{
+	circleRaw, pluginErr := p.callTencentTCB(ctx, cfg, "DescribeEnvAccountCircle", map[string]any{
 		"EnvId": cfg.EnvID,
 	})
 	if pluginErr != nil {
@@ -124,7 +128,7 @@ func (p *Plugin) queryOfficialUsage(days int) (*OfficialUsageResult, *pluginabi.
 	}
 	billingStart, billingEnd := billingDateRange(circle.StartTime, circle.EndTime, now)
 
-	creditsRaw, pluginErr := p.callTencentTCB(p.ctx, cfg, "DescribeCreditsUsage", map[string]any{
+	creditsRaw, pluginErr := p.callTencentTCB(ctx, cfg, "DescribeCreditsUsage", map[string]any{
 		"EnvId":     cfg.EnvID,
 		"StartDate": billingStart,
 		"EndDate":   billingEnd,
@@ -153,7 +157,7 @@ func (p *Plugin) queryOfficialUsage(days int) (*OfficialUsageResult, *pluginabi.
 		if cfg.OfficialUsageWxAppID != "" {
 			payload["WxAppId"] = cfg.OfficialUsageWxAppID
 		}
-		raw, pluginErr := p.callTencentTCB(p.ctx, cfg, "DescribeCurveData", payload)
+		raw, pluginErr := p.callTencentTCB(ctx, cfg, "DescribeCurveData", payload)
 		if pluginErr != nil {
 			return nil, pluginErr
 		}
@@ -261,6 +265,9 @@ func (p *Plugin) callTencentTCB(ctx context.Context, cfg Config, action string, 
 	if err != nil {
 		return nil, pluginabi.NewError("official_usage_request", "无法签署腾讯云请求", http.StatusInternalServerError)
 	}
+	if cfg.runtimeToken != "" {
+		req.Header.Set("X-TC-Token", cfg.runtimeToken)
+	}
 	resp, err := p.client.Do(req)
 	if err != nil {
 		status := http.StatusBadGateway
@@ -354,7 +361,7 @@ func statusForTencentError(code string, fallback int) int {
 }
 
 func redactUsageSecrets(text string, cfg Config) string {
-	for _, secret := range []string{cfg.OfficialUsageSecretKey, cfg.OfficialUsageSecretID} {
+	for _, secret := range []string{cfg.OfficialUsageSecretKey, cfg.OfficialUsageSecretID, cfg.runtimeToken} {
 		if secret != "" {
 			text = strings.ReplaceAll(text, secret, "[REDACTED]")
 		}

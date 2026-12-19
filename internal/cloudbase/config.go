@@ -44,6 +44,7 @@ type Config struct {
 	OfficialUsageRegion    string
 	OfficialUsageWxAppID   string
 	runtimeSecrets         []string
+	runtimeToken           string
 }
 
 // DefaultConfig returns the documented defaults.
