@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.3-test.balance.1 - 2026-12-19
+
+### 本次更新
+
+- 额度页新增真实资源包余额：读取 `DescribeEnvPostpayPackage` 的 `TotalValue` / `LeftValue`，展示 Token 与生图总额度、剩余额度、已用额度和剩余百分比。
+- 保留近 7 天 Token 用量与资源点消耗作为补充；余额查询失败时不再退回用量页冒充余额。
+
 ## v0.2.2-test.quota.1 - 2026-12-19
 
 ### 本次更新

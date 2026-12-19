@@ -22,6 +22,8 @@ func TestQuotaFetchUsesOAuthCredential(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		switch r.Header.Get("X-TC-Action") {
+		case "DescribeEnvPostpayPackage":
+			_, _ = io.WriteString(w, `{"Response":{"MetricUsedList":[{"ResourceType":"TOKEN","MetricName":"Token","TotalValue":1000000000,"LeftValue":750000000},{"ResourceType":"AI_IMAGE","MetricName":"ImageNum","TotalValue":100000,"LeftValue":50000}],"RequestId":"package-1"}}`)
 		case "DescribeEnvAccountCircle":
 			_, _ = io.WriteString(w, `{"Response":{"StartTime":"2026-12-07 00:00:00","EndTime":"2027-01-06 23:59:59","RequestId":"circle-1"}}`)
 		case "DescribeCreditsUsage":
@@ -62,11 +64,14 @@ func TestQuotaFetchUsesOAuthCredential(t *testing.T) {
 	if err != nil {
 		t.Fatalf("fetch quota: %v", err)
 	}
-	if response.Subscription == nil || response.Subscription.Plan != "CloudBase AI" || len(response.Summary) != 7 {
+	if response.Subscription == nil || response.Subscription.Plan != "CloudBase AI" || len(response.Summary) != 13 {
 		t.Fatalf("quota response = %#v", response)
 	}
-	if response.Summary[0].Value != 500 || response.Summary[3].Value != 12.5 || response.Summary[4].Value != 3.25 {
+	if response.Summary[0].Value != 750000000 || response.Summary[3].Value != 50000 || response.Summary[6].Value != 500 || response.Summary[9].Value != 12.5 || response.Summary[10].Value != 3.25 {
 		t.Fatalf("quota metrics = %#v", response.Summary)
+	}
+	if len(response.Groups) != 1 || len(response.Groups[0].Buckets) != 2 || response.Groups[0].Buckets[0].RemainingFraction != 0.75 || response.Groups[0].Buckets[1].RemainingFraction != 0.5 {
+		t.Fatalf("quota groups = %#v", response.Groups)
 	}
 	encoded, _ := json.Marshal(response)
 	if strings.Contains(string(encoded), "oauth-secret-key") || strings.Contains(string(encoded), "oauth-session-token") || strings.Contains(string(encoded), "AKIDoauth-test") {
