@@ -16,7 +16,8 @@ import (
 
 const (
 	ProviderID   = "cloudbase-ai"
-	PluginName   = "Tencent CloudBase AI"
+	InstallID    = "cloudbase-oauth"
+	PluginName   = "CloudBase"
 	pluginRepo   = "https://github.com/wenbaolu6666-design/cpa-plugin-cloudbase-ai"
 	pluginLogo   = "https://raw.githubusercontent.com/wenbaolu6666-design/cpa-plugin-cloudbase-ai/main/assets/logo.svg"
 	pluginAuthor = "wenbaolu6666-design"
@@ -166,7 +167,7 @@ func (p *Plugin) HandleMethod(method string, raw []byte) (any, error) {
 			"credential_providers": []string{ProviderID},
 			"entries": []pluginapi.AuthProviderEntry{{
 				Identifier: ProviderID,
-				Name:       "腾讯云开发 CloudBase",
+				Name:       "CloudBase",
 				Logo:       pluginLogo,
 			}},
 		}, nil
@@ -273,7 +274,7 @@ func (p *Plugin) paths() (string, string) {
 	}
 	resource := p.resourceBasePath
 	if resource == "" {
-		resource = "/v0/resource/plugins/" + ProviderID
+		resource = "/v0/resource/plugins/" + InstallID
 	}
 	return base, resource
 }

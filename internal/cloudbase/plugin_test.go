@@ -64,7 +64,7 @@ func TestRegistrationCapabilities(t *testing.T) {
 	if reg.SchemaVersion != pluginabi.SchemaVersion {
 		t.Fatalf("schema version = %d, want %d", reg.SchemaVersion, pluginabi.SchemaVersion)
 	}
-	if reg.Metadata.Name != PluginName || reg.Metadata.Author != pluginAuthor || reg.Metadata.Version != Version {
+	if reg.Metadata.Name != "CloudBase" || reg.Metadata.Author != pluginAuthor || reg.Metadata.Version != Version {
 		t.Fatalf("metadata = %#v", reg.Metadata)
 	}
 	if len(reg.Metadata.ConfigFields) < 7 {
@@ -79,6 +79,25 @@ func TestRegistrationCapabilities(t *testing.T) {
 	}
 	if len(caps.ExecutorInputFormats) != 1 || caps.ExecutorInputFormats[0] != "chat-completions" {
 		t.Fatalf("input formats = %#v", caps.ExecutorInputFormats)
+	}
+}
+
+func TestOAuthProviderDisplayName(t *testing.T) {
+	p := NewPlugin(nil)
+	result, err := p.HandleMethod(pluginabi.MethodAuthIdentifier, nil)
+	if err != nil {
+		t.Fatalf("auth identifier: %v", err)
+	}
+	fields, ok := result.(map[string]any)
+	if !ok {
+		t.Fatalf("auth identifier type = %T", result)
+	}
+	entries, ok := fields["entries"].([]pluginapi.AuthProviderEntry)
+	if !ok || len(entries) != 1 {
+		t.Fatalf("auth entries = %#v", fields["entries"])
+	}
+	if entries[0].Identifier != ProviderID || entries[0].Name != "CloudBase" {
+		t.Fatalf("auth entry = %#v", entries[0])
 	}
 }
 

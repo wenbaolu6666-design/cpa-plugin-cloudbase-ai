@@ -1,6 +1,6 @@
-# Tencent CloudBase AI for CLIProxyAPI
+# CloudBase OAuth for CLIProxyAPI
 
-独立的 CPA 原生 OAuth 动态插件（Go / C ABI / Schema 10）。通过插件卡片的「账号授权」登录腾讯云，自动读取账号下的云开发环境，把 CloudBase 文本模型以 Chat Completions 协议接入 CPA，并附带「云开发 AI 资源包」管理面板。
+独立的 CPA 原生 OAuth 动态插件（Go / C ABI / Schema 10）。通过插件卡片的「账号授权」登录腾讯云，自动读取账号下的云开发环境，把 CloudBase 文本模型以 Chat Completions 协议接入 CPA。
 
 > **重要：先看来源治理规则**
 >
@@ -33,7 +33,7 @@
 | `auth_provider` | 官方 OAuth 2.0 Web 回调账号授权，自动发现环境、保存临时凭据并自动续期 |
 | `model_provider` | 已授权环境自动暴露 4 个文本模型，默认前缀 `cloudbase/`；可配置 `extra_models` 增加其他模型 |
 | `executor` | 使用临时腾讯云凭证按 TC3-HMAC-SHA256 签名调用 `https://{env_id}.api.tcloudbasegateway.com/v1/ai/cloudbase/chat/completions`，支持非流式与 SSE 流式 |
-| `management_api` | 提供受保护的状态接口 `/v0/management/cloudbase-ai/api/state` 与静态面板 `/v0/resource/plugins/cloudbase-ai/panel` |
+| `management_api` | 保留受保护的状态接口 `/v0/management/cloudbase-ai/api/state` 与官方用量接口；不再向插件卡片注册资源面板入口 |
 | 本地统计 | 记录本次插件加载期间的请求数、成功率与上游 `usage` Token；不伪造官方资源包余额 |
 | 官方用量（可选） | 配置只读 CAM 子账号 SecretId/SecretKey 后，可在面板按需查询腾讯云 AI Token 监控采样合计与计费周期资源点用量；默认关闭且不会自动调用 |
 
@@ -63,12 +63,12 @@ Responses 与 Anthropic Messages 由 CPA 内核转换到插件声明的 `chat-co
 
 ## 安装
 
-在 EasyCLIProxyAPI 插件商店中搜索 **Tencent CloudBase AI** 一键安装；或从 [Releases](https://github.com/wenbaolu6666-design/cpa-plugin-cloudbase-ai/releases) 下载对应平台压缩包并解压，在「插件 → 本地安装」选择 `cloudbase-ai.dll` / `.so` / `.dylib`；也可手工放入 `<CPA 数据目录>/plugins/<os>/<arch>/`，命名为 `cloudbase-ai-v<版本>.dll`。
+在 EasyCLIProxyAPI 插件商店中搜索 **CloudBase** 一键安装；或从 [Releases](https://github.com/wenbaolu6666-design/cpa-plugin-cloudbase-ai/releases) 下载对应平台压缩包并解压，在「插件 → 本地安装」选择 `cloudbase-oauth.dll` / `.so` / `.dylib`；也可手工放入 `<CPA 数据目录>/plugins/<os>/<arch>/`，命名为 `cloudbase-oauth-v<版本>.dll`。
 
 要求：
 
 - CPA 核心 8.1.12 或兼容版本（插件 Schema 10）
-- 用于直连的 CloudBase 环境与资源点套餐；或仅使用面板查看公告与统计
+- 用于直连的 CloudBase 环境与资源点套餐
 
 ## 配置
 
@@ -108,7 +108,7 @@ Responses 与 Anthropic Messages 由 CPA 内核转换到插件声明的 `chat-co
 
 ## 管理面板
 
-启用插件后，左侧菜单会出现「云开发 AI 资源包」。面板通过受保护的 CPA 管理接口读取数据；在 EasyCLIProxyAPI 内会自动读取注入的管理密钥，外部浏览器需手动填入 CPA 管理密钥。页面包含：
+插件卡片不再显示「云开发 AI 资源包」入口，与其它 OAuth 插件保持一致。面板 HTML 与状态接口仍保留在插件内，但不注册为卡片菜单；面板通过受保护的 CPA 管理接口读取数据，在 EasyCLIProxyAPI 内会自动读取注入的管理密钥，外部浏览器需手动填入 CPA 管理密钥。页面包含：
 
 - 来源治理公告提醒与当前是否已生效
 - 一期 / 二期权益与模型对照

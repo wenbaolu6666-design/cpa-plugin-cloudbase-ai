@@ -52,8 +52,8 @@ func TestManagementRegistration(t *testing.T) {
 		reg.Routes[1].Method != http.MethodPost || reg.Routes[1].Path != "/v0/management/cloudbase-ai/api/official-usage" {
 		t.Fatalf("routes = %#v", reg.Routes)
 	}
-	if len(reg.Resources) != 1 || reg.Resources[0].Path != "/panel" || reg.Resources[0].Menu != "云开发 AI 资源包" {
-		t.Fatalf("resources = %#v", reg.Resources)
+	if len(reg.Resources) != 0 {
+		t.Fatalf("standard OAuth cards must not expose resource menus: %#v", reg.Resources)
 	}
 }
 
@@ -151,7 +151,7 @@ func TestPanelResourceAndErrors(t *testing.T) {
 	cfg.EnvID = "prod-panel123"
 	cfg.APIKey = "panel-secret-key-123"
 	p := configuredPlugin(t, cfg, nil)
-	response := managementCall(t, p, http.MethodGet, "/v0/resource/plugins/cloudbase-ai/panel")
+	response := managementCall(t, p, http.MethodGet, "/v0/resource/plugins/cloudbase-oauth/panel")
 	if response.StatusCode != http.StatusOK || response.Headers.Get("Content-Type") != "text/html; charset=utf-8" {
 		t.Fatalf("panel response = %d %q", response.StatusCode, response.Headers.Get("Content-Type"))
 	}

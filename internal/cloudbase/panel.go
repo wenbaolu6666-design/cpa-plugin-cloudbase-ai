@@ -136,13 +136,6 @@ func (p *Plugin) handleManagementRegister(raw []byte) (any, error) {
 				Description: "Query optional Tencent Cloud AI token and resource-point usage on demand",
 			},
 		},
-		Resources: []pluginapi.ResourceRoute{
-			{
-				Path:        "/panel",
-				Menu:        "云开发 AI 资源包",
-				Description: "查看云开发 AI 资源包规则、可用模型和本插件本地请求统计",
-			},
-		},
 	}, nil
 }
 

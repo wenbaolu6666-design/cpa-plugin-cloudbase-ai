@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.1-test.oauth-display.1 - 2026-12-19
+
+### 本次更新
+
+- 插件显示名缩短为 **CloudBase**，OAuth 登录页显示 **CloudBase OAuth**；安装 ID 调整为 `cloudbase-oauth`，避免名称过长。
+- 移除卡片上的「云开发 AI 资源包」入口，仅保留检查更新、账号授权、停用、配置等标准操作；OAuth 授权、凭据刷新和模型调用逻辑不变。
+- 内部 OAuth Provider 仍为 `cloudbase-ai`，已有授权凭据不需要改名；从旧版迁移时需移除旧 `cloudbase-ai` 安装卡片，避免两个安装 ID 同时显示。
+
 ## v0.2.0 - 2026-12-15
 
 ### 本次更新

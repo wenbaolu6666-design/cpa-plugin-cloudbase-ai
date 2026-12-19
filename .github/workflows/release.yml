@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 env:
-  PLUGIN_ID: cloudbase-ai
+  PLUGIN_ID: cloudbase-oauth
   MODULE_PATH: github.com/wenbaolu6666-design/cpa-plugin-cloudbase-ai
 
 jobs:
@@ -142,8 +142,8 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: cloudbase-ai-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: "cloudbase-ai_*_${{ matrix.goos }}_${{ matrix.goarch }}.zip"
+          name: ${{ env.PLUGIN_ID }}-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: "${{ env.PLUGIN_ID }}_*_${{ matrix.goos }}_${{ matrix.goarch }}.zip"
           if-no-files-found: error
 
   release:
@@ -182,7 +182,7 @@ jobs:
           cd artifacts
           sha256sum *.zip > checksums.txt
           gh release create "$RELEASE_TAG" *.zip checksums.txt \
-            --title "$RELEASE_TAG - Tencent CloudBase AI" \
+            --title "$RELEASE_TAG - CloudBase OAuth" \
             --target "$GITHUB_SHA" \
             --notes-file ../release-notes.md \
             -R "${{ github.repository }}"
