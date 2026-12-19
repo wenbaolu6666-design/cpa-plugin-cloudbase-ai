@@ -64,7 +64,7 @@ func TestRegistrationCapabilities(t *testing.T) {
 	if reg.SchemaVersion != pluginabi.SchemaVersion {
 		t.Fatalf("schema version = %d, want %d", reg.SchemaVersion, pluginabi.SchemaVersion)
 	}
-	if reg.Metadata.Name != "CloudBase" || reg.Metadata.Author != pluginAuthor || reg.Metadata.Version != Version {
+	if reg.Metadata.Name != "CloudBase OAuth" || reg.Metadata.Author != pluginAuthor || reg.Metadata.Version != Version {
 		t.Fatalf("metadata = %#v", reg.Metadata)
 	}
 	if len(reg.Metadata.ConfigFields) < 7 {

@@ -63,7 +63,7 @@ Responses 与 Anthropic Messages 由 CPA 内核转换到插件声明的 `chat-co
 
 ## 安装
 
-在 EasyCLIProxyAPI 插件商店中搜索 **CloudBase** 一键安装；或从 [Releases](https://github.com/wenbaolu6666-design/cpa-plugin-cloudbase-ai/releases) 下载对应平台压缩包并解压，在「插件 → 本地安装」选择 `cloudbase-oauth.dll` / `.so` / `.dylib`；也可手工放入 `<CPA 数据目录>/plugins/<os>/<arch>/`，命名为 `cloudbase-oauth-v<版本>.dll`。
+在 EasyCLIProxyAPI 插件商店中搜索 **CloudBase OAuth** 一键安装；或从 [Releases](https://github.com/wenbaolu6666-design/cpa-plugin-cloudbase-ai/releases) 下载对应平台压缩包并解压，在「插件 → 本地安装」选择 `cloudbase-oauth.dll` / `.so` / `.dylib`；也可手工放入 `<CPA 数据目录>/plugins/<os>/<arch>/`，命名为 `cloudbase-oauth-v<版本>.dll`。
 
 要求：
 

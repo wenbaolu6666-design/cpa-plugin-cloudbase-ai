@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.1-test.oauth-display.2 - 2026-12-19
+
+### 本次更新
+
+- 配合 ECPA `0.3.153-test.oauth-short.1` 的标题规则，插件卡片与 OAuth 登录页统一显示 **CloudBase OAuth**，不再重复或缺失 `OAuth` 后缀。
+- 安装 ID `cloudbase-oauth`、OAuth Provider `cloudbase-ai`、授权刷新与模型调用逻辑均不变。
+
 ## v0.2.1-test.oauth-display.1 - 2026-12-19
 
 ### 本次更新

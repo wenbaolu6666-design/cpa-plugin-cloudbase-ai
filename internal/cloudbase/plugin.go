@@ -17,7 +17,7 @@ import (
 const (
 	ProviderID   = "cloudbase-ai"
 	InstallID    = "cloudbase-oauth"
-	PluginName   = "CloudBase"
+	PluginName   = "CloudBase OAuth"
 	pluginRepo   = "https://github.com/wenbaolu6666-design/cpa-plugin-cloudbase-ai"
 	pluginLogo   = "https://raw.githubusercontent.com/wenbaolu6666-design/cpa-plugin-cloudbase-ai/main/assets/logo.svg"
 	pluginAuthor = "wenbaolu6666-design"
