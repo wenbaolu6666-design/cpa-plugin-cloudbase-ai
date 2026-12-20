@@ -284,10 +284,13 @@ func thinkingSupportForModel(id string) *pluginapi.ThinkingSupport {
 			Max:            0,
 			ZeroAllowed:    false,
 			DynamicAllowed: true,
-			Levels:         []string{"low", "high"},
+			Levels:         []string{"none", "high"},
 		}
 	case "deepseek-v4.1-flash", "deepseek-v4.1-flash-1017":
-		return &pluginapi.ThinkingSupport{DynamicAllowed: true}
+		return &pluginapi.ThinkingSupport{
+			DynamicAllowed: true,
+			Levels:         []string{"none", "low", "high", "max"},
+		}
 	default:
 		return nil
 	}

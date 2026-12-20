@@ -32,6 +32,12 @@ func TestStaticModelsCatalog(t *testing.T) {
 	if models[0].OutputTokenLimit != 65536 || models[2].OutputTokenLimit != 393216 {
 		t.Fatalf("unexpected output limits: hy4=%d deepseek=%d", models[0].OutputTokenLimit, models[2].OutputTokenLimit)
 	}
+	if models[0].Thinking == nil || len(models[0].Thinking.Levels) != 2 || models[0].Thinking.Levels[0] != "none" || models[0].Thinking.Levels[1] != "high" {
+		t.Fatalf("hy4 thinking levels = %#v", models[0].Thinking)
+	}
+	if models[2].Thinking == nil || len(models[2].Thinking.Levels) != 4 || models[2].Thinking.Levels[0] != "none" || models[2].Thinking.Levels[3] != "max" {
+		t.Fatalf("deepseek thinking levels = %#v", models[2].Thinking)
+	}
 }
 
 func TestStaticModelsHiddenUntilConfigured(t *testing.T) {
