@@ -347,6 +347,12 @@ func pluginConfigFields() []pluginapi.ConfigField {
 			Description: "可选：指定云开发环境 ID；留空时在账号授权后自动读取账号下的环境列表",
 		},
 		{
+			Name:        "function_name",
+			Type:        pluginapi.ConfigFieldTypeString,
+			Default:     defaultFunctionName,
+			Description: "OAuth 账号调用的 CloudBase 云函数名，默认 aiProxy；留空则直连 AI 网关（成长计划直连会被平台拒绝）",
+		},
+		{
 			Name:        "region",
 			Type:        pluginapi.ConfigFieldTypeEnum,
 			Default:     "cn",

@@ -10,9 +10,9 @@
 > 2. 小程序调用云函数 / 云托管（必须传递真实小程序用户身份）
 > 3. 云开发控制台
 >
-> CPA 通过 Server API Key / HTTP 直调属于**非允许来源**，不会抵扣成长计划赠送 Token 或生图额度。非允许来源会改为从**资源点套餐**扣除，且要求模型已在云开发控制台启用；模型未启用或套餐无法抵扣（例如配额制套餐）时会调用失败。本插件不绕过、不规避也不声称可以使用赠送额度。
+> CPA 通过 Server API Key / HTTP 直调 `/v1/ai/*` 属于**非允许来源**，会收到 `AI_CHANNEL_NOT_ALLOWED`。本插件的 OAuth 账号默认改为调用同环境 `aiProxy` Event Function，由函数内 `@cloudbase/node-sdk` 的 `ai.createModel("cloudbase").generateText(...)` 调用模型；旧版 API Key 直连仍受来源治理和套餐限制。
 
-遇到 `AI_CHANNEL_NOT_ALLOWED` 时插件会立即停止并返回明确提示，不再自动重试或切换模型；请改用小程序 SDK、云开发 SDK 或云开发控制台等允许来源。
+若 `aiProxy` 未部署、函数名配置错误或仍走旧版 HTTP 直连，`AI_CHANNEL_NOT_ALLOWED` 会立即停止并返回明确提示，不再自动重试或切换模型。
 
 官方参考：
 
@@ -34,7 +34,7 @@
 | --- | --- |
 | `auth_provider` | 官方 OAuth 2.0 Web 回调账号授权，自动发现环境、保存临时凭据并自动续期 |
 | `model_provider` | 已授权环境自动暴露 4 个文本模型，默认前缀 `cloudbase/`；可配置 `extra_models` 增加其他模型 |
-| `executor` | 使用临时腾讯云凭证按 TC3-HMAC-SHA256 签名调用 `https://{env_id}.api.tcloudbasegateway.com/v1/ai/cloudbase/chat/completions`，支持非流式与 SSE 流式 |
+| `executor` | OAuth 账号用临时腾讯云凭证按官方 function-v2 TC3 签名调用 `aiProxy` 云函数，由函数内官方 Node SDK 调模型；非流式与 SSE 流式均由插件兼容 |
 | `management_api` | 保留受保护的状态接口 `/v0/management/cloudbase-ai/api/state` 与官方用量接口；不再向插件卡片注册资源面板入口 |
 | `quota_provider` | 凭据详情展示官方 Token/生图资源包总额度、剩余额度和已用额度，并补充近 7 天 Token 用量与资源点消耗 |
 | 本地统计 | 记录本次插件加载期间的请求数、成功率与上游 `usage` Token；不伪造官方资源包余额 |
@@ -71,7 +71,8 @@ Responses 与 Anthropic Messages 由 CPA 内核转换到插件声明的 `chat-co
 要求：
 
 - CPA 核心 8.1.12 或兼容版本（插件 Schema 10）
-- 用于直连的 CloudBase 环境与资源点套餐
+- OAuth 账号需要在同一云开发环境部署 `aiProxy` Event Function（Node.js 18.15+，超时 120 秒，依赖 `@cloudbase/node-sdk`）
+- 旧版 API Key 直连仍需可用的 CloudBase 网关与资源点套餐
 
 ## 配置
 
@@ -83,11 +84,18 @@ Responses 与 Anthropic Messages 由 CPA 内核转换到插件声明的 `chat-co
 
 授权使用腾讯云官方 OAuth Web 回调流程（与 CloudBase CLI 相同），临时凭证由 CPA 宿主写入凭据文件并自动刷新；不会读取或复制浏览器 Cookie。`env_id` 通常无需填写；如账号下有多个环境需要固定选择，可在插件配置中填写 `env_id`。
 
+## aiProxy 云函数
+
+OAuth 账号默认使用 `function_name=aiProxy`，通过 CloudBase 官方 function-v2 接口调用同环境 Event Function。该函数在 CloudBase 内部使用 `@cloudbase/node-sdk` 调用模型，从而走官方 SDK 通道；插件仍通过 OAuth 临时 SecretId/SecretKey/Token 完成 TC3 签名，不需要额外保存服务端 API Key。
+
+函数要求：Event Function、入口 `index.main`、Node.js 18.15+、超时 120 秒、内存 256 MB。当前部署使用兼容 Chat Completions、工具调用、图片输入和推理档位的 `aiProxy` v1.3.3 合并依赖包。
+
 以下字段用于旧版 API Key/AccessToken 兼容和高级设置：
 
 | 字段 | 默认 | 说明 |
 | --- | --- | --- |
 | `env_id` | 空 | 可选：指定云开发环境 ID（如 `prod-xxxxx`）；留空时账号授权后自动发现账号下的环境 |
+| `function_name` | `aiProxy` | OAuth 账号调用的云函数名；留空则回退为旧版 HTTP 直连（成长计划通常会返回 `AI_CHANNEL_NOT_ALLOWED`） |
 | `api_key` | 空 | 旧版原始配置字段，仍可解析但不再显示在配置表单；模型注册需要完成「账号授权」 |
 | `access_token` | 空 | 旧版原始配置字段，仍可解析但不再显示在配置表单；模型注册需要完成「账号授权」 |
 | `region` | `cn` | `cn`（国内 `api.tcloudbasegateway.com`）或 `intl`（海外 `api.intl.tcloudbasegateway.com`） |

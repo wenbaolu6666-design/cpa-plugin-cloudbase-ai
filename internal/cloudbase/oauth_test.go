@@ -418,6 +418,7 @@ func TestOAuthExecuteUsesSignedGatewayRequest(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.BaseURL = server.URL
 	cfg.AllowCustomBaseURL = true
+	cfg.FunctionName = ""
 	p := configuredPlugin(t, cfg, nil)
 	payload := []byte(`{"model":"cloudbase/hy4-flash","messages":[{"role":"user","content":"ping"}]}`)
 	raw, _ := json.Marshal(executionRequest{ExecutorRequest: pluginapi.ExecutorRequest{
@@ -480,6 +481,7 @@ func TestOAuthExecuteRefreshesExpiredTokenAndSavesIt(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.BaseURL = server.URL
 	cfg.AllowCustomBaseURL = true
+	cfg.FunctionName = ""
 	p := configuredPlugin(t, cfg, func(method string, payload []byte) ([]byte, error) {
 		if method == pluginabi.MethodHostAuthSave {
 			var body struct {

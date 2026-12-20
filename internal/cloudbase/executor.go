@@ -140,6 +140,9 @@ func (p *Plugin) openUpstream(req pluginapi.ExecutorRequest, model catalogModel,
 		}
 		return nil, nil, pluginabi.NewError("not_configured", "CloudBase AI 尚未配置 api_key 或 access_token", http.StatusServiceUnavailable)
 	}
+	if oauthCred != nil && strings.TrimSpace(cfg.FunctionName) != "" {
+		return p.openFunctionUpstream(req, model, cfg, *oauthCred, stream)
+	}
 	endpoint, err := cfg.CompletionEndpoint()
 	if err != nil {
 		return nil, nil, pluginabi.NewError("not_configured", "CloudBase AI 网关配置无效: "+err.Error(), http.StatusServiceUnavailable)

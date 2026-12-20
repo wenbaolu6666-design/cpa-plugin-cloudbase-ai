@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.2.5-test.sdk-channel.1 - 2026-12-20
+
+### 本次更新
+
+- OAuth 账号改为走 CloudBase 官方允许的 SDK 通道：插件按 function-v2 TC3 签名调用同环境 `aiProxy` Event Function，由函数内 `@cloudbase/node-sdk` 调模型。
+- 不再直接调用 `/v1/ai/*`；新增 `function_name` 配置（默认 `aiProxy`），旧版 API Key 直连保留为显式回退。
+- 插件把云函数的一次性 Chat Completions 结果转换为 OpenAI SSE 流，保留工具调用、推理内容、usage 和请求 ID。
+- 已在当前环境部署 `aiProxy` v1.3.3，并通过 `ping` 与真实 `deepseek-v4.1-flash` 对话实测（HTTP 200）。
+
 ## v0.2.4-test.error-policy.1 - 2026-12-19
 
 ### 本次更新

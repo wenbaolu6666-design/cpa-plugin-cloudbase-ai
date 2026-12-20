@@ -14,6 +14,7 @@ import (
 func configEnvelope(t *testing.T, cfg Config) []byte {
 	t.Helper()
 	yaml := "env_id: " + cfg.EnvID + "\n" +
+		"function_name: " + cfg.FunctionName + "\n" +
 		"api_key: " + cfg.APIKey + "\n" +
 		"access_token: " + cfg.AccessToken + "\n" +
 		"region: " + cfg.Region + "\n" +

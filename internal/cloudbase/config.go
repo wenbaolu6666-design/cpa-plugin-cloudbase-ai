@@ -15,15 +15,17 @@ const (
 	defaultRegion         = "cn"
 	defaultModelGroup     = "cloudbase"
 	defaultModelPrefix    = "cloudbase"
+	defaultFunctionName   = "aiProxy"
 	defaultTimeoutSeconds = 600
 	maxTimeoutSeconds     = 86400
 	defaultUsageRegion    = "ap-shanghai"
 )
 
 var (
-	envIDPattern      = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
-	modelGroupPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
-	regionPattern     = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
+	envIDPattern        = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
+	modelGroupPattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+	regionPattern       = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
+	functionNamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,58}[A-Za-z0-9]$`)
 )
 
 // Config holds plugin-owned settings under plugins.configs.cloudbase-ai.
@@ -33,6 +35,7 @@ type Config struct {
 	AccessToken            string
 	Region                 string
 	BaseURL                string
+	FunctionName           string
 	ModelGroup             string
 	ModelPrefix            string
 	ExtraModels            []string
@@ -53,6 +56,7 @@ func DefaultConfig() Config {
 		Region:                defaultRegion,
 		ModelGroup:            defaultModelGroup,
 		ModelPrefix:           defaultModelPrefix,
+		FunctionName:          defaultFunctionName,
 		RequestTimeoutSeconds: defaultTimeoutSeconds,
 		OfficialUsageRegion:   defaultUsageRegion,
 	}
@@ -68,6 +72,7 @@ func (c Config) normalized() Config {
 		c.Region = defaultRegion
 	}
 	c.BaseURL = strings.TrimRight(strings.TrimSpace(c.BaseURL), "/")
+	c.FunctionName = strings.TrimSpace(c.FunctionName)
 	c.ModelGroup = strings.Trim(strings.TrimSpace(c.ModelGroup), "/")
 	if c.ModelGroup == "" {
 		c.ModelGroup = defaultModelGroup
@@ -232,6 +237,8 @@ func applyConfigValue(cfg *Config, key, value string) {
 		cfg.Region = strings.ToLower(strings.TrimSpace(value))
 	case "base_url":
 		cfg.BaseURL = strings.TrimRight(strings.TrimSpace(value), "/")
+	case "function_name":
+		cfg.FunctionName = strings.TrimSpace(value)
 	case "model_group":
 		cfg.ModelGroup = strings.Trim(strings.TrimSpace(value), "/")
 	case "model_prefix":
@@ -467,6 +474,27 @@ func (c Config) CompletionEndpoint() (string, error) {
 		path += "/v1/ai/" + group + "/chat/completions"
 	}
 	parsed.Path = path
+	return parsed.String(), nil
+}
+
+// FunctionEndpoint returns the CloudBase function-v2 invocation endpoint.
+func (c Config) FunctionEndpoint() (string, error) {
+	name := strings.TrimSpace(c.FunctionName)
+	if name == "" {
+		return "", nil
+	}
+	if !functionNamePattern.MatchString(name) {
+		return "", fmt.Errorf("function_name must match ^[A-Za-z][A-Za-z0-9_-]{0,58}[A-Za-z0-9]$")
+	}
+	base, err := c.GatewayBase()
+	if err != nil {
+		return "", err
+	}
+	parsed, err := url.Parse(base)
+	if err != nil {
+		return "", fmt.Errorf("invalid CloudBase gateway URL")
+	}
+	parsed.Path = strings.TrimRight(parsed.Path, "/") + "/v1/functions/" + url.PathEscape(name)
 	return parsed.String(), nil
 }
 

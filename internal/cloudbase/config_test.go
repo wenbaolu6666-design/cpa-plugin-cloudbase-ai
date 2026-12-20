@@ -46,7 +46,7 @@ func TestParseConfigJSONObjectAndDefaults(t *testing.T) {
 	if cfg.ModelPrefix != "" {
 		t.Fatalf("explicit empty model_prefix should stay empty, got %q", cfg.ModelPrefix)
 	}
-	if cfg.Region != "cn" || cfg.RequestTimeoutSeconds != 600 {
+	if cfg.Region != "cn" || cfg.RequestTimeoutSeconds != 600 || cfg.FunctionName != defaultFunctionName {
 		t.Fatalf("defaults not applied: %#v", cfg)
 	}
 }
@@ -171,6 +171,24 @@ func TestConfigGatewayEndpoints(t *testing.T) {
 	cfg.ModelGroup = "bad/group"
 	if _, err := cfg.CompletionEndpoint(); err == nil {
 		t.Fatal("model_group with slash should be rejected")
+	}
+	cfg.BaseURL = ""
+	cfg.AllowCustomBaseURL = false
+	cfg.Region = "cn"
+	functionEndpoint, err := cfg.FunctionEndpoint()
+	if err != nil {
+		t.Fatalf("function endpoint: %v", err)
+	}
+	if functionEndpoint != "https://prod-abc123.api.tcloudbasegateway.com/v1/functions/aiProxy" {
+		t.Fatalf("function endpoint = %q", functionEndpoint)
+	}
+	cfg.FunctionName = ""
+	if endpoint, err := cfg.FunctionEndpoint(); err != nil || endpoint != "" {
+		t.Fatalf("disabled function endpoint = %q err=%v", endpoint, err)
+	}
+	cfg.FunctionName = "bad/name"
+	if _, err := cfg.FunctionEndpoint(); err == nil {
+		t.Fatal("invalid function_name should be rejected")
 	}
 }
 
