@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.2.4-test.error-policy.1 - 2026-12-19
+
+### 本次更新
+
+- `AI_CHANNEL_NOT_ALLOWED` 现在按永久策略拒绝处理，不再触发自动重试或模型切换。
+- 错误提示明确说明 CloudBase 成长计划仅允许小程序 SDK、云开发 SDK 等来源，CPA 直连无法绕过。
+
 ## v0.2.3-test.balance.1 - 2026-12-19
 
 ### 本次更新

@@ -12,6 +12,8 @@
 >
 > CPA 通过 Server API Key / HTTP 直调属于**非允许来源**，不会抵扣成长计划赠送 Token 或生图额度。非允许来源会改为从**资源点套餐**扣除，且要求模型已在云开发控制台启用；模型未启用或套餐无法抵扣（例如配额制套餐）时会调用失败。本插件不绕过、不规避也不声称可以使用赠送额度。
 
+遇到 `AI_CHANNEL_NOT_ALLOWED` 时插件会立即停止并返回明确提示，不再自动重试或切换模型；请改用小程序 SDK、云开发 SDK 或云开发控制台等允许来源。
+
 官方参考：
 
 - [AI 资源包调用来源治理公告](https://docs.cloudbase.net/ai/ai-inspire-plan-usage-governance)

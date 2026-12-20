@@ -498,6 +498,27 @@ func TestExecuteStreamIncompleteAndSSEError(t *testing.T) {
 	})
 }
 
+func TestChannelNotAllowedIsNonRetryable(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, `{"error":{"code":"AI_CHANNEL_NOT_ALLOWED","message":"小程序成长计划仅支持小程序 SDK 和云开发 SDK 调用"},"requestId":"req-channel-1"}`)
+	}))
+	defer server.Close()
+	cfg := DefaultConfig()
+	cfg.BaseURL = server.URL
+	cfg.APIKey = "secret-api-key"
+	p := configuredPlugin(t, cfg, nil)
+	_, err := p.HandleMethod(pluginabi.MethodExecutorExecute, executeRequest(t, false, "cloudbase/hy4-flash", `{"model":"cloudbase/hy4-flash","messages":[]}`))
+	pluginErr := pluginErrorFrom(t, err)
+	if pluginErr.HTTPStatus != http.StatusUnprocessableEntity || pluginErr.Code != "AI_CHANNEL_NOT_ALLOWED" || pluginErr.Retryable {
+		t.Fatalf("error = %#v", pluginErr)
+	}
+	if !strings.Contains(pluginErr.Message, "仅允许小程序 SDK") || !strings.Contains(pluginErr.Message, "req-channel-1") {
+		t.Fatalf("policy hint/request id missing: %q", pluginErr.Message)
+	}
+}
+
 func TestExecuteStreamJSONError200(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

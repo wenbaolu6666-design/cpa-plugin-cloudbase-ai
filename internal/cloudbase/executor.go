@@ -621,7 +621,7 @@ func errorFromHTTPResponse(status int, header http.Header, body []byte, cfg Conf
 	if requestID == "" && header != nil {
 		requestID = header.Get("X-Request-Id")
 	}
-	effectiveStatus := status
+	effectiveStatus := statusForErrorCode(code, status)
 	if effectiveStatus < 400 || effectiveStatus > 599 {
 		effectiveStatus = http.StatusBadGateway
 	}
@@ -732,6 +732,8 @@ func statusForErrorCode(code string, fallback int) int {
 	switch strings.ToLower(strings.TrimSpace(code)) {
 	case "ai_model_not_supported", "ai_model_disabled", "ai_model_not_enabled", "permission_denied", "forbidden":
 		return http.StatusForbidden
+	case "ai_channel_not_allowed":
+		return http.StatusUnprocessableEntity
 	case "ai_model_not_found":
 		return http.StatusNotFound
 	case "ai_model_param_invalid", "ai_model_config_missing", "invalid_host", "invalid_request":
@@ -749,6 +751,8 @@ func errorHint(code string) string {
 	switch strings.ToLower(strings.TrimSpace(code)) {
 	case "ai_model_not_supported", "ai_model_disabled", "ai_model_not_enabled":
 		return "请在云开发控制台启用该模型，并确认当前套餐为资源点套餐；CPA 直连不属于成长计划允许来源"
+	case "ai_channel_not_allowed":
+		return "CloudBase 成长计划仅允许小程序 SDK 或云开发 SDK 调用；CPA 直连被平台拒绝，重试或切换模型不会解决"
 	case "ai_model_config_missing":
 		return "请先在云开发控制台配置 AI 模型分组并启用模型"
 	case "ai_model_not_found":
