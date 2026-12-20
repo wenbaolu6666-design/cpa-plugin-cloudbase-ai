@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.2.6-test.quota-card.1 - 2026-12-20
+
+### 本次更新
+
+- 优化额度卡片：顶部仅保留 Token 与生图两条核心进度条，移除重复的总额、剩余、已用额度信息卡。
+- 将大额数字改为“10 亿 / 7500 万 / 10 万”紧凑显示，并在两条进度条下直接显示资源包到期日期。
+- 近 7 天 Token 用量与资源点消耗继续放在折叠详情中，不再挤占主卡片。
+- 仍以腾讯云 `DescribeEnvPostpayPackage` 的 `LeftValue` / `TotalValue` / `ExpireTime` 为官方数据源。
+
 ## v0.2.5-test.sdk-channel.1 - 2026-12-20
 
 ### 本次更新

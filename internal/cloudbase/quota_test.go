@@ -23,7 +23,7 @@ func TestQuotaFetchUsesOAuthCredential(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.Header.Get("X-TC-Action") {
 		case "DescribeEnvPostpayPackage":
-			_, _ = io.WriteString(w, `{"Response":{"MetricUsedList":[{"ResourceType":"TOKEN","MetricName":"Token","TotalValue":1000000000,"LeftValue":750000000},{"ResourceType":"AI_IMAGE","MetricName":"ImageNum","TotalValue":100000,"LeftValue":50000}],"RequestId":"package-1"}}`)
+			_, _ = io.WriteString(w, `{"Response":{"MetricUsedList":[{"ResourceType":"TOKEN","MetricName":"Token","TotalValue":1000000000,"LeftValue":750000000},{"ResourceType":"AI_IMAGE","MetricName":"ImageNum","TotalValue":100000,"LeftValue":50000}],"EnvPostpayPackageInfoList":[{"CreateTime":"2026-10-06 15:05:42","ExpireTime":"2027-04-04 15:05:42","Status":0,"Detail":"[{\"MetricName\":\"Token\",\"TotalValue\":1000000000,\"LeftValue\":750000000}]","ResourceType":"TOKEN"},{"CreateTime":"2026-10-06 15:05:42","ExpireTime":"2027-04-04 15:05:42","Status":0,"Detail":"[{\"MetricName\":\"ImageNum\",\"TotalValue\":100000,\"LeftValue\":50000}]","ResourceType":"AI_IMAGE"}],"RequestId":"package-1"}}`)
 		case "DescribeEnvAccountCircle":
 			_, _ = io.WriteString(w, `{"Response":{"StartTime":"2026-12-07 00:00:00","EndTime":"2027-01-06 23:59:59","RequestId":"circle-1"}}`)
 		case "DescribeCreditsUsage":
@@ -64,14 +64,21 @@ func TestQuotaFetchUsesOAuthCredential(t *testing.T) {
 	if err != nil {
 		t.Fatalf("fetch quota: %v", err)
 	}
-	if response.Subscription == nil || response.Subscription.Plan != "CloudBase AI" || len(response.Summary) != 13 {
+	if response.Subscription == nil || response.Subscription.Plan != "CloudBase AI" || len(response.Summary) != 7 {
 		t.Fatalf("quota response = %#v", response)
 	}
-	if response.Summary[0].Value != 750000000 || response.Summary[3].Value != 50000 || response.Summary[6].Value != 500 || response.Summary[9].Value != 12.5 || response.Summary[10].Value != 3.25 {
+	if response.Summary[0].Value != 500 || response.Summary[3].Value != 12.5 || response.Summary[4].Value != 3.25 {
 		t.Fatalf("quota metrics = %#v", response.Summary)
 	}
 	if len(response.Groups) != 1 || len(response.Groups[0].Buckets) != 2 || response.Groups[0].Buckets[0].RemainingFraction != 0.75 || response.Groups[0].Buckets[1].RemainingFraction != 0.5 {
 		t.Fatalf("quota groups = %#v", response.Groups)
+	}
+	buckets := response.Groups[0].Buckets
+	if buckets[0].ResetTime != "2027-04-04T15:05:42+08:00" || !strings.Contains(buckets[0].Description, "7.5 亿") || !strings.Contains(buckets[0].Description, "2027-04-04 到期") {
+		t.Fatalf("token bucket = %#v", buckets[0])
+	}
+	if !strings.Contains(buckets[1].Description, "5 万") || !strings.Contains(buckets[1].Description, "到期") {
+		t.Fatalf("image bucket = %#v", buckets[1])
 	}
 	encoded, _ := json.Marshal(response)
 	if strings.Contains(string(encoded), "oauth-secret-key") || strings.Contains(string(encoded), "oauth-session-token") || strings.Contains(string(encoded), "AKIDoauth-test") {

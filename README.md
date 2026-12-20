@@ -36,7 +36,7 @@
 | `model_provider` | 已授权环境自动暴露 4 个文本模型，默认前缀 `cloudbase/`；可配置 `extra_models` 增加其他模型 |
 | `executor` | OAuth 账号用临时腾讯云凭证按官方 function-v2 TC3 签名调用 `aiProxy` 云函数，由函数内官方 Node SDK 调模型；非流式与 SSE 流式均由插件兼容 |
 | `management_api` | 保留受保护的状态接口 `/v0/management/cloudbase-ai/api/state` 与官方用量接口；不再向插件卡片注册资源面板入口 |
-| `quota_provider` | 凭据详情展示官方 Token/生图资源包总额度、剩余额度和已用额度，并补充近 7 天 Token 用量与资源点消耗 |
+| `quota_provider` | 凭据详情用两条进度条展示官方 Token/生图资源包的剩余比例、剩余/总额度和到期时间；折叠区保留近 7 天 Token 用量与资源点消耗 |
 | 本地统计 | 记录本次插件加载期间的请求数、成功率与上游 `usage` Token；不伪造官方资源包余额 |
 | 官方用量（可选） | 配置只读 CAM 子账号 SecretId/SecretKey 后，可在面板按需查询腾讯云 AI Token 监控采样合计与计费周期资源点用量；默认关闭且不会自动调用 |
 
@@ -137,7 +137,7 @@ OAuth 账号默认使用 `function_name=aiProxy`，通过 CloudBase 官方 funct
 - 近 7 天 Prompt / Completion / Total Token 监控采样合计；
 - 当前计费周期资源点套餐抵扣、资源包抵扣、按量上报和历史周期抵扣。
 
-Token 与生图剩余额度来自腾讯云 `DescribeEnvPostpayPackage` 返回的 `TotalValue` / `LeftValue`，与云开发控制台使用同一官方数据源；监控 Token 为采样估算，资源点消耗存在 T+1 对账延迟。
+Token 与生图剩余额度、到期时间来自腾讯云 `DescribeEnvPostpayPackage` 返回的 `TotalValue` / `LeftValue` / `ExpireTime`，与云开发控制台使用同一官方数据源；卡片顶部只显示两条核心额度进度条，其余用量明细放在折叠区。监控 Token 为采样估算，资源点消耗存在 T+1 对账延迟。
 
 ## 可选：腾讯云官方用量查询
 
