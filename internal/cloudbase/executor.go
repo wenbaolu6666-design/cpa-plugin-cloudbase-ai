@@ -585,6 +585,10 @@ func embeddedErrorFromObject(obj map[string]json.RawMessage, header http.Header,
 	if requestID == "" && header != nil {
 		requestID = header.Get("X-Request-Id")
 	}
+	retryAfter := firstNonEmptyText(scalarStringRaw(obj["retry_after"]), scalarStringRaw(obj["retryAfter"]))
+	if retryAfter == "" && header != nil {
+		retryAfter = header.Get("Retry-After")
+	}
 	text := "CloudBase AI error (" + code + "): " + message
 	if hint := errorHint(code); hint != "" {
 		text += " — " + hint
@@ -596,6 +600,9 @@ func embeddedErrorFromObject(obj map[string]json.RawMessage, header http.Header,
 	err := pluginabi.NewError(code, text, status)
 	if status == http.StatusTooManyRequests || status >= 500 {
 		err.Retryable = true
+	}
+	if seconds := parseRetryAfter(retryAfter); seconds > 0 {
+		err.RetryAfterSeconds = seconds
 	}
 	return err
 }
@@ -732,6 +739,9 @@ func firstNonEmptyText(values ...string) string {
 }
 
 func statusForErrorCode(code string, fallback int) int {
+	if n, err := strconv.Atoi(strings.TrimSpace(code)); err == nil && n >= 400 && n <= 599 {
+		return n
+	}
 	switch strings.ToLower(strings.TrimSpace(code)) {
 	case "ai_model_not_supported", "ai_model_disabled", "ai_model_not_enabled", "permission_denied", "forbidden":
 		return http.StatusForbidden
