@@ -140,6 +140,9 @@ func (p *Plugin) openUpstream(req pluginapi.ExecutorRequest, model catalogModel,
 		}
 		return nil, nil, pluginabi.NewError("not_configured", "CloudBase AI 尚未配置 api_key 或 access_token", http.StatusServiceUnavailable)
 	}
+	if oauthCred != nil && strings.TrimSpace(cfg.StreamFunctionURL) != "" {
+		return p.openStreamFunctionUpstream(req, model, cfg, *oauthCred, stream)
+	}
 	if oauthCred != nil && strings.TrimSpace(cfg.FunctionName) != "" {
 		return p.openFunctionUpstream(req, model, cfg, *oauthCred, stream)
 	}
@@ -602,7 +605,7 @@ func embeddedErrorFromObject(obj map[string]json.RawMessage, header http.Header,
 		err.Retryable = true
 	}
 	if seconds := parseRetryAfter(retryAfter); seconds > 0 {
-		err.RetryAfterSeconds = seconds
+		err.RetryAfterSeconds = capSharedPoolCooldown(code, seconds, &err.Message)
 	}
 	return err
 }
@@ -648,9 +651,25 @@ func errorFromHTTPResponse(status int, header http.Header, body []byte, cfg Conf
 		err.Retryable = true
 	}
 	if header != nil {
-		err.RetryAfterSeconds = parseRetryAfter(header.Get("Retry-After"))
+		if seconds := parseRetryAfter(header.Get("Retry-After")); seconds > 0 {
+			err.RetryAfterSeconds = capSharedPoolCooldown(code, seconds, &err.Message)
+		}
 	}
 	return err
+}
+
+// capSharedPoolCooldown prevents upstream 429003 (shared-pool TPM burst) Retry-After: 60
+// from freezing the entire CloudBase account (including unthrottled hy4/hy4-flash models)
+// for a full minute when recovery typically occurs within seconds.
+func capSharedPoolCooldown(code string, seconds int, message *string) int {
+	const maxSharedPoolCooldown = 3
+	if strings.TrimSpace(code) == "429003" && seconds > maxSharedPoolCooldown {
+		if message != nil && !strings.Contains(*message, "upstream_retry_after=") {
+			*message = truncateText(*message+fmt.Sprintf(" [upstream_retry_after=%ds]", seconds), maxMessageRunes)
+		}
+		return maxSharedPoolCooldown
+	}
+	return seconds
 }
 
 func parseRetryAfter(value string) int {
@@ -775,6 +794,8 @@ func errorHint(code string) string {
 		return "模型分组不存在；旧的 hunyuan-v3 分组已随 hy3 下线，请使用 cloudbase 分组"
 	case "ai_model_param_invalid":
 		return "请检查请求参数与模型 ID"
+	case "429003":
+		return "腾讯云 CloudBase 平台共享模型池 TPM 限流（非单账号额度用尽）；可切换 hy4-flash / hy4 或稍后重试"
 	case "exceed_token_quota_limit", "quota_exceeded":
 		return "资源点额度不足或已达到限额，请到云开发控制台检查套餐与用量"
 	case "unauthorized", "invalid_api_key", "authentication_error":

@@ -107,6 +107,111 @@ func newCloudBaseFunctionTC3Request(ctx context.Context, endpoint string, creden
 	return req, nil
 }
 
+// newCloudBaseHTTPServiceTC3Request 为 CloudBase HTTP 访问服务路由（*.app.tcloudbase.com）
+// 生成 TC3-HMAC-SHA256 签名；与 /v1/functions 事件函数不同，该网关仅签署 content-type;host。
+func newCloudBaseHTTPServiceTC3Request(ctx context.Context, endpoint string, credential oauthCredential, payload []byte, now time.Time) (*http.Request, error) {
+	parsed, err := url.Parse(endpoint)
+	if err != nil || parsed == nil || parsed.Host == "" || (parsed.Scheme != "https" && !(parsed.Scheme == "http" && isLoopbackHost(parsed.Hostname()))) {
+		return nil, fmt.Errorf("invalid CloudBase stream function endpoint")
+	}
+	host := strings.ToLower(parsed.Host)
+	path := parsed.EscapedPath()
+	if path == "" {
+		path = "/"
+	}
+	contentType := "application/json"
+	timestamp := now.Unix()
+	utcDate := now.UTC().Format("2006-01-02")
+	signedHeaders := "content-type;host"
+	canonicalHeaders := "content-type:" + contentType + "\nhost:" + host + "\n"
+	canonicalRequest := "POST\n" + path + "\n\n" + canonicalHeaders + "\n" + signedHeaders + "\n" + sha256Hex(payload)
+	scope := utcDate + "/" + tcbAPIService + "/tc3_request"
+	stringToSign := "TC3-HMAC-SHA256\n" + strconv.FormatInt(timestamp, 10) + "\n" + scope + "\n" + sha256Hex([]byte(canonicalRequest))
+	secretDate := hmacSHA256([]byte("TC3"+credential.SecretKey), []byte(utcDate))
+	secretService := hmacSHA256(secretDate, []byte(tcbAPIService))
+	secretSigning := hmacSHA256(secretService, []byte("tc3_request"))
+	signature := fmt.Sprintf("%x", hmacSHA256(secretSigning, []byte(stringToSign)))
+	authorization := "TC3-HMAC-SHA256 Credential=" + credential.SecretID + "/" + scope + ", SignedHeaders=" + signedHeaders + ", Signature=" + signature + ", Timestamp=" + strconv.FormatInt(timestamp, 10)
+	if token := strings.TrimSpace(credential.Token); token != "" {
+		authorization += ", Token=" + token
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
+	if err != nil {
+		return nil, err
+	}
+	req.Host = host
+	req.Header.Set("Authorization", authorization)
+	req.Header.Set("Content-Type", contentType)
+	return req, nil
+}
+
+func (p *Plugin) openStreamFunctionUpstream(req pluginapi.ExecutorRequest, model catalogModel, cfg Config, credential oauthCredential, stream bool) (*http.Response, context.CancelFunc, error) {
+	endpoint, err := cfg.StreamEndpoint()
+	if err != nil || endpoint == "" {
+		msg := "stream_function_url is empty"
+		if err != nil {
+			msg = err.Error()
+		}
+		return nil, nil, pluginabi.NewError("not_configured", "CloudBase aiProxyStream 地址配置无效: "+msg, http.StatusServiceUnavailable)
+	}
+	body, err := prepareRequestBody(req, model.UpstreamID, stream)
+	if err != nil {
+		return nil, nil, pluginabi.NewError("invalid_request", err.Error(), http.StatusBadRequest)
+	}
+	httpReq, err := newCloudBaseHTTPServiceTC3Request(p.ctx, endpoint, credential, body, p.now())
+	if err != nil {
+		return nil, nil, pluginabi.NewError("invalid_request", "Unable to build CloudBase aiProxyStream request", http.StatusBadRequest)
+	}
+	httpReq.Header.Set("Accept-Encoding", "identity")
+	httpReq.Header.Set("User-Agent", "cpa-plugin-cloudbase-ai/"+Version)
+	if stream {
+		httpReq.Header.Set("Accept", "text/event-stream")
+	} else {
+		httpReq.Header.Set("Accept", "application/json")
+	}
+	timeoutSeconds := cfg.RequestTimeoutSeconds
+	if timeoutSeconds <= 0 {
+		timeoutSeconds = defaultTimeoutSeconds
+	}
+	ctx, cancel := context.WithTimeout(httpReq.Context(), time.Duration(timeoutSeconds)*time.Second)
+	httpReq = httpReq.WithContext(ctx)
+	resp, err := p.client.Do(httpReq)
+	if err != nil {
+		cancel()
+		status := http.StatusBadGateway
+		code := "upstream_transport"
+		message := "Unable to reach CloudBase aiProxyStream function"
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			status = http.StatusGatewayTimeout
+			code = "upstream_timeout"
+			message = "CloudBase aiProxyStream request timed out"
+		}
+		if detail := scrubSecrets(err.Error(), cfg); detail != "" {
+			message += ": " + detail
+		}
+		return nil, nil, pluginabi.NewError(code, truncateText(message, maxMessageRunes), status)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		detail, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBytes))
+		resp.Body.Close()
+		cancel()
+		return nil, nil, errorFromHTTPResponse(resp.StatusCode, resp.Header, detail, cfg)
+	}
+	if stream {
+		contentType := strings.ToLower(resp.Header.Get("Content-Type"))
+		if !strings.Contains(contentType, "text/event-stream") {
+			data, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBytes))
+			resp.Body.Close()
+			cancel()
+			if embedded := extractEmbeddedError(data, resp.Header, cfg); embedded != nil {
+				return nil, nil, embedded
+			}
+			return nil, nil, pluginabi.NewError("upstream_invalid_response", "CloudBase aiProxyStream did not return text/event-stream", http.StatusBadGateway)
+		}
+	}
+	return resp, cancel, nil
+}
+
 func (p *Plugin) openFunctionUpstream(req pluginapi.ExecutorRequest, model catalogModel, cfg Config, credential oauthCredential, stream bool) (*http.Response, context.CancelFunc, error) {
 	endpoint, err := cfg.FunctionEndpoint()
 	if err != nil {

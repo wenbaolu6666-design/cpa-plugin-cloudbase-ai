@@ -104,3 +104,86 @@ func TestFunctionUpstreamNonStreamAndStream(t *testing.T) {
 		t.Fatalf("synthesized SSE = %s headers=%#v", text, resp.Header)
 	}
 }
+
+func TestStreamFunctionURLValidationAndTC3(t *testing.T) {
+	now := time.Unix(1765771200, 0).UTC()
+	cred := oauthTestCredential(now)
+	cfg := DefaultConfig()
+	cfg.StreamFunctionURL = "https://env-123.ap-shanghai.app.tcloudbase.com/ai-proxy-stream/v1/chat/completions"
+	got, err := cfg.StreamEndpoint()
+	if err != nil || got != cfg.StreamFunctionURL {
+		t.Fatalf("StreamEndpoint() = (%q, %v)", got, err)
+	}
+	cfg.StreamFunctionURL = "https://evil.example.com/ai-proxy-stream"
+	if _, err := cfg.StreamEndpoint(); err == nil {
+		t.Fatal("expected error for unofficial host")
+	}
+	cfg.StreamFunctionURL = "http://env-123.ap-shanghai.app.tcloudbase.com/ai-proxy-stream"
+	if _, err := cfg.StreamEndpoint(); err == nil {
+		t.Fatal("expected error for http official host")
+	}
+
+	req, err := newCloudBaseHTTPServiceTC3Request(context.Background(), "https://env-123.ap-shanghai.app.tcloudbase.com/ai-proxy-stream/v1/chat/completions", cred, []byte(`{"action":"ping"}`), now)
+	if err != nil {
+		t.Fatalf("new stream tc3 request: %v", err)
+	}
+	auth := req.Header.Get("Authorization")
+	if !strings.Contains(auth, "SignedHeaders=content-type;host,") || strings.Contains(auth, "x-tc-action") {
+		t.Fatalf("unexpected Authorization header: %q", auth)
+	}
+}
+
+func TestStreamFunctionUpstreamSSEAnd429003(t *testing.T) {
+	mode := "sse"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/ai-proxy-stream/v1/chat/completions" {
+			t.Fatalf("path = %q", r.URL.Path)
+		}
+		auth := r.Header.Get("Authorization")
+		if !strings.Contains(auth, "SignedHeaders=content-type;host,") {
+			t.Fatalf("Authorization = %q", auth)
+		}
+		if mode == "429003" {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Retry-After", "60")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w, `{"error":{"code":"429003","message":"Token usage exceeds the current model TPM limit 10000000.","requestId":"req-tpm-1"}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+		_, _ = io.WriteString(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"model\":\"deepseek-v4.1-flash\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hi\"}}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer server.Close()
+
+	cfg := DefaultConfig()
+	cfg.EnvID = "prod-oauth-test"
+	cfg.AllowCustomBaseURL = true
+	cfg.StreamFunctionURL = server.URL + "/ai-proxy-stream/v1/chat/completions"
+	cfg.FunctionName = "aiProxy"
+	cfg.RequestTimeoutSeconds = 30
+	model := catalogModel{ExposedID: "cloudbase/deepseek-v4.1-flash", UpstreamID: "deepseek-v4.1-flash"}
+	req := pluginapi.ExecutorRequest{Payload: []byte(`{"model":"cloudbase/deepseek-v4.1-flash","messages":[{"role":"user","content":"hi"}]}`)}
+	cred := oauthTestCredential(time.Now())
+	p := NewPlugin(nil)
+
+	resp, cancel, err := p.openUpstream(req, model, cfg, &cred, true)
+	if err != nil {
+		t.Fatalf("open stream function: %v", err)
+	}
+	defer cancel()
+	data, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(resp.Header.Get("Content-Type"), "text/event-stream") || !strings.Contains(string(data), `"content":"hi"`) {
+		t.Fatalf("unexpected SSE: ct=%q body=%s", resp.Header.Get("Content-Type"), data)
+	}
+
+	mode = "429003"
+	_, _, err = p.openUpstream(req, model, cfg, &cred, true)
+	pluginErr := pluginErrorFrom(t, err)
+	if pluginErr.HTTPStatus != http.StatusTooManyRequests || !pluginErr.Retryable || pluginErr.RetryAfterSeconds != 3 {
+		t.Fatalf("429003 pluginErr = %#v", pluginErr)
+	}
+	if !strings.Contains(pluginErr.Message, "TPM") || !strings.Contains(pluginErr.Message, "upstream_retry_after=60s") || !strings.Contains(pluginErr.Message, "共享模型池") {
+		t.Fatalf("429003 message missing diagnostics: %q", pluginErr.Message)
+	}
+}

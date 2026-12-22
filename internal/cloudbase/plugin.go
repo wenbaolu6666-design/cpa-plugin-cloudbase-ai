@@ -24,7 +24,7 @@ const (
 )
 
 // Version is overridden at build time through -ldflags -X.
-var Version = "0.2.9-test.retry.1"
+var Version = "0.2.10-test.stream-fn.1"
 
 // HostCallFunc invokes a CPA host callback and returns its raw JSON envelope.
 type HostCallFunc func(method string, payload []byte) ([]byte, error)
@@ -350,7 +350,13 @@ func pluginConfigFields() []pluginapi.ConfigField {
 			Name:        "function_name",
 			Type:        pluginapi.ConfigFieldTypeString,
 			Default:     defaultFunctionName,
-			Description: "OAuth 账号调用的 CloudBase 云函数名，默认 aiProxy；留空则直连 AI 网关（成长计划直连会被平台拒绝）",
+			Description: "OAuth 账号调用的 CloudBase 事件云函数名，默认 aiProxy（未配置 stream_function_url 时使用）",
+		},
+		{
+			Name:        "stream_function_url",
+			Type:        pluginapi.ConfigFieldTypeString,
+			Default:     "",
+			Description: "可选：CloudBase HTTP 云函数（aiProxyStream）的完整 HTTPS 地址；配置后优先走真 SSE 流式透传并保留真实上游报错与缓存统计",
 		},
 		{
 			Name:        "region",

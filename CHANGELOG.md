@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.2.10-test.stream-fn.1 - 2026-12-22
+
+### 本次更新
+
+- 新增可选配置 `stream_function_url`：指向独立的 CloudBase HTTP 云函数（`aiProxyStream`，源码随仓库归档于 `functions/aiProxyStream/`）。配置后 OAuth 请求优先走真 SSE 流式透传通道，消除旧版 `aiProxy` 非流式 90s 硬超时与假流式问题。
+- 透传真实上游错误码、脱敏报错详情与缓存命中统计（`prompt_tokens_details.cached_tokens`），不再吞掉 `429` 原因。
+- 查明此前频繁 `429` 的根因是腾讯云平台共享模型池 `429003`（`TPM limit 10000000`）瞬时抖动限流（`deepseek-v4.1-flash` 与 `-1017` 共用，而 `hy4-flash` / `hy4` 独立可用）：为 `429003` 增加明确中文提示，并保留 `[upstream_retry_after=60s]` 信息同时将触发的账号冷却封顶为 3 秒，防止整账号被冻结 60 秒连带影响 `hy4-flash` / `hy4`。
+- 未配置 `stream_function_url` 时完全回退原有 `function_name: aiProxy` 事件函数路径，向后兼容；同时保留 `v0.2.8` / `v0.2.9` 的数字错误码及超时码状态映射修复。
+- 建议升级并配合 `aiProxyStream` HTTP 云函数使用（注意不修改现有 GUI）。
+
+## v0.2.9-test.retry.1 - 2026-12-22
+
+### 本次更新
+
+- 将 `aiProxy` 返回的超时类错误码（如 `ESOCKETTIMEDOUT`、`request_timeout`）映射为 HTTP `504` 而非 `502`。
+
+## v0.2.8-test.ratelimit.1 - 2026-12-22
+
+### 本次更新
+
+- 将内嵌数字错误码（`400..599`）映射为对应 HTTP 状态码并解析内嵌 `retry_after` / `Retry-After`（`429` 不再被报告为 `502`）。
+
 ## v0.2.7-test.model-meta.1 - 2026-12-21
 
 ### 本次更新

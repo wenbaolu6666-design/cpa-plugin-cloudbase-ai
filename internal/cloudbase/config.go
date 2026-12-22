@@ -36,6 +36,7 @@ type Config struct {
 	Region                 string
 	BaseURL                string
 	FunctionName           string
+	StreamFunctionURL      string
 	ModelGroup             string
 	ModelPrefix            string
 	ExtraModels            []string
@@ -73,6 +74,7 @@ func (c Config) normalized() Config {
 	}
 	c.BaseURL = strings.TrimRight(strings.TrimSpace(c.BaseURL), "/")
 	c.FunctionName = strings.TrimSpace(c.FunctionName)
+	c.StreamFunctionURL = strings.TrimSpace(c.StreamFunctionURL)
 	c.ModelGroup = strings.Trim(strings.TrimSpace(c.ModelGroup), "/")
 	if c.ModelGroup == "" {
 		c.ModelGroup = defaultModelGroup
@@ -239,6 +241,8 @@ func applyConfigValue(cfg *Config, key, value string) {
 		cfg.BaseURL = strings.TrimRight(strings.TrimSpace(value), "/")
 	case "function_name":
 		cfg.FunctionName = strings.TrimSpace(value)
+	case "stream_function_url":
+		cfg.StreamFunctionURL = strings.TrimSpace(value)
 	case "model_group":
 		cfg.ModelGroup = strings.Trim(strings.TrimSpace(value), "/")
 	case "model_prefix":
@@ -496,6 +500,53 @@ func (c Config) FunctionEndpoint() (string, error) {
 	}
 	parsed.Path = strings.TrimRight(parsed.Path, "/") + "/v1/functions/" + url.PathEscape(name)
 	return parsed.String(), nil
+}
+
+// StreamEndpoint validates and returns the HTTP streaming function endpoint.
+func (c Config) StreamEndpoint() (string, error) {
+	raw := strings.TrimSpace(c.StreamFunctionURL)
+	if raw == "" {
+		return "", nil
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed == nil || parsed.Host == "" || parsed.Hostname() == "" {
+		return "", fmt.Errorf("invalid stream_function_url")
+	}
+	if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return "", fmt.Errorf("stream_function_url must not contain credentials, query or fragment")
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	host := strings.ToLower(parsed.Hostname())
+	if !c.AllowCustomBaseURL {
+		if scheme != "https" {
+			return "", fmt.Errorf("stream_function_url must use https")
+		}
+		if parsed.Port() != "" && parsed.Port() != "443" {
+			return "", fmt.Errorf("stream_function_url must not use a non-default port")
+		}
+		if !isOfficialStreamFunctionHost(host) {
+			return "", fmt.Errorf("stream_function_url host is not an official CloudBase HTTP service domain")
+		}
+	} else if scheme != "https" && (scheme != "http" || !isLoopbackHost(host)) {
+		return "", fmt.Errorf("stream_function_url must use https (http allowed only on loopback)")
+	}
+	return parsed.String(), nil
+}
+
+func isOfficialStreamFunctionHost(host string) bool {
+	if isOfficialGatewayHost(host) {
+		return true
+	}
+	for _, suffix := range []string{
+		".app.tcloudbase.com",
+		".tcloudbaseapp.com",
+		".service.tcloudbase.com",
+	} {
+		if strings.HasSuffix(host, suffix) && len(host) > len(suffix) {
+			return true
+		}
+	}
+	return false
 }
 
 // Configured reports whether the plugin has enough settings to call upstream.
