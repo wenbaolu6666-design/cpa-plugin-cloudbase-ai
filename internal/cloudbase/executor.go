@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -19,10 +20,18 @@ import (
 )
 
 const (
-	maxResponseBytes = 32 << 20
-	maxErrorBytes    = 64 << 10
-	maxMessageRunes  = 480
+	maxResponseBytes      = 32 << 20
+	maxErrorBytes         = 64 << 10
+	maxMessageRunes       = 480
+	maxSharedPoolAttempts = 5
 )
+
+var sharedPoolBackoffSchedule = []time.Duration{
+	600 * time.Millisecond,
+	1200 * time.Millisecond,
+	2400 * time.Millisecond,
+	4800 * time.Millisecond,
+}
 
 type executionRequest struct {
 	pluginapi.ExecutorRequest
@@ -58,7 +67,7 @@ func (p *Plugin) handleExecute(raw []byte) (any, error) {
 		p.stats.recordFailure(model.ExposedID, pluginErr.Message, p.now())
 		return nil, pluginErr
 	}
-	resp, cancel, err := p.openUpstream(req.ExecutorRequest, model, cfg, oauthCred, false)
+	resp, cancel, err := p.openUpstreamWithLimitBackoff(req.ExecutorRequest, model, cfg, oauthCred, false)
 	if err != nil {
 		pluginErr := ensurePluginError(err, cfg)
 		p.stats.recordFailure(model.ExposedID, pluginErr.Message, p.now())
@@ -114,7 +123,7 @@ func (p *Plugin) handleExecuteStream(raw []byte) (any, error) {
 		p.stats.recordFailure(model.ExposedID, pluginErr.Message, p.now())
 		return nil, pluginErr
 	}
-	resp, cancel, err := p.openUpstream(req.ExecutorRequest, model, cfg, oauthCred, true)
+	resp, cancel, err := p.openUpstreamWithLimitBackoff(req.ExecutorRequest, model, cfg, oauthCred, true)
 	if err != nil {
 		pluginErr := ensurePluginError(err, cfg)
 		p.stats.recordFailure(model.ExposedID, pluginErr.Message, p.now())
@@ -131,6 +140,57 @@ func (p *Plugin) handleExecuteStream(raw []byte) (any, error) {
 		return nil, err
 	}
 	return rpcExecutorStreamResponse{Headers: responseHeaders(resp.Header, true)}, nil
+}
+
+// openUpstreamWithLimitBackoff 仅针对 CloudBase 瞬时限流（如 429003 共享池 TPM 抖动、
+// EXCEED_CONCURRENT_REQUEST_LIMIT 等）做快速有界指数退避+抖动，避免直接中断客户端；
+// 绝不重试超时（504）、5xx、401/403、永久额度耗尽（EXCEED_TOKEN_QUOTA_LIMIT），也不傻等 Retry-After: 60。
+func (p *Plugin) openUpstreamWithLimitBackoff(req pluginapi.ExecutorRequest, model catalogModel, cfg Config, oauthCred *oauthCredential, stream bool) (*http.Response, context.CancelFunc, error) {
+	var lastErr error
+	for attempt := 1; attempt <= maxSharedPoolAttempts; attempt++ {
+		resp, cancel, err := p.openUpstream(req, model, cfg, oauthCred, stream)
+		if err == nil {
+			return resp, cancel, nil
+		}
+		lastErr = err
+		var pluginErr *pluginabi.Error
+		if !errors.As(err, &pluginErr) || !isRetryableCloudBaseBurstLimit(pluginErr) || attempt == maxSharedPoolAttempts {
+			return nil, nil, err
+		}
+		base := sharedPoolBackoffSchedule[len(sharedPoolBackoffSchedule)-1]
+		if attempt-1 < len(sharedPoolBackoffSchedule) {
+			base = sharedPoolBackoffSchedule[attempt-1]
+		}
+		// 仅使用有界快退避+0~35%随机抖动，避免多并发同时重发或被 429003 的 Retry-After: 60 拖死。
+		jitter := time.Duration(rand.Int63n(int64(base*35/100) + 1))
+		wait := base + jitter
+		if p.backoffWaitFn != nil {
+			if !p.backoffWaitFn(p.ctx, wait, attempt) {
+				return nil, nil, err
+			}
+			continue
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-p.ctx.Done():
+			timer.Stop()
+			return nil, nil, err
+		case <-timer.C:
+		}
+	}
+	return nil, nil, lastErr
+}
+
+func isRetryableCloudBaseBurstLimit(err *pluginabi.Error) bool {
+	if err == nil || !err.Retryable || err.HTTPStatus != http.StatusTooManyRequests {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(err.Code)) {
+	case "429003", "429", "exceed_concurrent_request_limit", "exceed_rate_limit", "functions_exceed_resource_limit":
+		return true
+	default:
+		return false
+	}
 }
 
 func (p *Plugin) openUpstream(req pluginapi.ExecutorRequest, model catalogModel, cfg Config, oauthCred *oauthCredential, stream bool) (*http.Response, context.CancelFunc, error) {

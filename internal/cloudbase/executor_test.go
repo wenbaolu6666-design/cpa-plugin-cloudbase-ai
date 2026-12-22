@@ -1,6 +1,7 @@
 package cloudbase
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -686,5 +687,160 @@ func TestParseRetryAfter(t *testing.T) {
 	httpDate := time.Now().Add(15 * time.Second).UTC().Format(http.TimeFormat)
 	if got := parseRetryAfter(httpDate); got < 5 || got > 15 {
 		t.Fatalf("parseRetryAfter(HTTP date) = %d", got)
+	}
+}
+
+func TestExecute429003FastBackoffRecovers(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) <= 2 {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Retry-After", "60")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w, `{"error":{"code":"429003","message":"TPM limit 10000000"}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"id":"cmpl-ok","object":"chat.completion","model":"deepseek-v4.1-flash","choices":[{"index":0,"message":{"role":"assistant","content":"recovered"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":1,"total_tokens":6}}`)
+	}))
+	defer server.Close()
+
+	cfg := DefaultConfig()
+	cfg.BaseURL = server.URL
+	cfg.APIKey = "secret-api-key"
+	p := configuredPlugin(t, cfg, nil)
+	var waits []time.Duration
+	p.backoffWaitFn = func(_ context.Context, wait time.Duration, _ int) bool {
+		waits = append(waits, wait)
+		return true
+	}
+
+	result, err := p.HandleMethod(pluginabi.MethodExecutorExecute, executeRequest(t, false, "cloudbase/deepseek-v4.1-flash", `{"messages":[{"role":"user","content":"hi"}]}`))
+	if err != nil {
+		t.Fatalf("expected recovery, got err: %v", err)
+	}
+	resp := result.(pluginapi.ExecutorResponse)
+	if !strings.Contains(string(resp.Payload), "recovered") {
+		t.Fatalf("unexpected payload: %s", resp.Payload)
+	}
+	if calls.Load() != 3 || len(waits) != 2 {
+		t.Fatalf("calls=%d waits=%v, want 3 calls and 2 waits", calls.Load(), waits)
+	}
+	if waits[0] < 600*time.Millisecond || waits[0] > 820*time.Millisecond {
+		t.Fatalf("wait[0] = %v, out of jittered range", waits[0])
+	}
+	if waits[1] < 1200*time.Millisecond || waits[1] > 1630*time.Millisecond {
+		t.Fatalf("wait[1] = %v, out of jittered range", waits[1])
+	}
+}
+
+func TestExecute429003FastBackoffExhausted(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Retry-After", "60")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = io.WriteString(w, `{"error":{"code":"429003","message":"TPM limit 10000000"}}`)
+	}))
+	defer server.Close()
+
+	cfg := DefaultConfig()
+	cfg.BaseURL = server.URL
+	cfg.APIKey = "secret-api-key"
+	p := configuredPlugin(t, cfg, nil)
+	var waits []time.Duration
+	p.backoffWaitFn = func(_ context.Context, wait time.Duration, _ int) bool {
+		waits = append(waits, wait)
+		return true
+	}
+
+	_, err := p.HandleMethod(pluginabi.MethodExecutorExecute, executeRequest(t, false, "cloudbase/deepseek-v4.1-flash", `{"messages":[{"role":"user","content":"hi"}]}`))
+	pluginErr := pluginErrorFrom(t, err)
+	if calls.Load() != maxSharedPoolAttempts || len(waits) != maxSharedPoolAttempts-1 {
+		t.Fatalf("calls=%d waits=%d, want %d/%d", calls.Load(), len(waits), maxSharedPoolAttempts, maxSharedPoolAttempts-1)
+	}
+	if pluginErr.HTTPStatus != http.StatusTooManyRequests || pluginErr.RetryAfterSeconds != 3 || !strings.Contains(pluginErr.Message, "upstream_retry_after=60s") {
+		t.Fatalf("unexpected error: %#v", pluginErr)
+	}
+}
+
+func TestExecuteStream429003BackoffRecovers(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Retry-After", "60")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w, `{"error":{"code":"429003","message":"TPM limit 10000000"}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"model\":\"deepseek-v4.1-flash\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer server.Close()
+
+	done := make(chan struct{})
+	hostCall := func(method string, _ []byte) ([]byte, error) {
+		if method == pluginabi.MethodHostStreamClose {
+			close(done)
+		}
+		return []byte(`{"ok":true}`), nil
+	}
+	cfg := DefaultConfig()
+	cfg.BaseURL = server.URL
+	cfg.APIKey = "secret-api-key"
+	p := configuredPlugin(t, cfg, hostCall)
+	p.backoffWaitFn = func(_ context.Context, _ time.Duration, _ int) bool { return true }
+
+	if _, err := p.HandleMethod(pluginabi.MethodExecutorExecuteStream, executeRequest(t, true, "cloudbase/deepseek-v4.1-flash", `{"messages":[{"role":"user","content":"hi"}]}`)); err != nil {
+		t.Fatalf("expected stream recovery, got err: %v", err)
+	}
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("stream did not close")
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("calls=%d, want 2", calls.Load())
+	}
+}
+
+func TestExecuteDoesNotRetryNonBurstErrors(t *testing.T) {
+	cases := []struct {
+		name   string
+		status int
+		body   string
+	}{
+		{"timeout 504", http.StatusGatewayTimeout, `{"error":{"code":"ESOCKETTIMEDOUT","message":"timeout"}}`},
+		{"policy 403", http.StatusForbidden, `{"error":{"code":"AI_CHANNEL_NOT_ALLOWED","message":"denied"}}`},
+		{"quota exhausted", http.StatusTooManyRequests, `{"error":{"code":"EXCEED_TOKEN_QUOTA_LIMIT","message":"no quota"}}`},
+		{"upstream 502", http.StatusBadGateway, `{"error":{"code":"upstream_error","message":"boom"}}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			defer server.Close()
+			cfg := DefaultConfig()
+			cfg.BaseURL = server.URL
+			cfg.APIKey = "secret-api-key"
+			p := configuredPlugin(t, cfg, nil)
+			p.backoffWaitFn = func(_ context.Context, _ time.Duration, _ int) bool {
+				t.Fatal("should not back off for non-burst error")
+				return false
+			}
+			if _, err := p.HandleMethod(pluginabi.MethodExecutorExecute, executeRequest(t, false, "cloudbase/deepseek-v4.1-flash", `{"messages":[{"role":"user","content":"hi"}]}`)); err == nil {
+				t.Fatal("expected error")
+			}
+			if calls.Load() != 1 {
+				t.Fatalf("calls=%d, want 1", calls.Load())
+			}
+		})
 	}
 }

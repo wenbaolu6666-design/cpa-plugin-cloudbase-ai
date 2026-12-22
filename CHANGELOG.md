@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.11-test.429-backoff.1 - 2026-12-22
+
+### 本次更新
+
+- 新增精准针对 CloudBase 瞬时限流（`429003` 共享池 TPM 抖动、`429`、`EXCEED_CONCURRENT_REQUEST_LIMIT`、`EXCEED_RATE_LIMIT`、`FUNCTIONS_EXCEED_RESOURCE_LIMIT`）的有界快速指数退避 + 随机抖动（最多 5 次尝试，间隔约 `0.6s / 1.2s / 2.4s / 4.8s` + 0–35% 抖动），不再傻等 `Retry-After: 60`，大幅减少客户端直接报错。
+- 严格限制重试边界：不重试 `504` 超时、`5xx`、`401/403`（含 `AI_CHANNEL_NOT_ALLOWED`）、永久额度耗尽（`EXCEED_TOKEN_QUOTA_LIMIT`）或常规 `429`；流式请求仅在尚未收到 `200 text/event-stream` 响应头前重试，保持请求内容完全无损，也不写死切换模型。
+- 建议升级（配合已部署的 `aiProxyStream` HTTP 云函数）。
+
 ## v0.2.10-test.stream-fn.1 - 2026-12-22
 
 ### 本次更新

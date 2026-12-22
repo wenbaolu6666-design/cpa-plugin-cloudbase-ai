@@ -24,7 +24,7 @@ const (
 )
 
 // Version is overridden at build time through -ldflags -X.
-var Version = "0.2.10-test.stream-fn.1"
+var Version = "0.2.11-test.429-backoff.1"
 
 // HostCallFunc invokes a CPA host callback and returns its raw JSON envelope.
 type HostCallFunc func(method string, payload []byte) ([]byte, error)
@@ -72,9 +72,10 @@ type Plugin struct {
 	cfgMu sync.RWMutex
 	cfg   Config
 
-	stats  *usageStats
-	nowFn  func() time.Time
-	client *http.Client
+	stats         *usageStats
+	nowFn         func() time.Time
+	backoffWaitFn func(ctx context.Context, wait time.Duration, attempt int) bool
+	client        *http.Client
 
 	usageEndpoint   string
 	officialUsageMu sync.RWMutex
