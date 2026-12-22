@@ -24,7 +24,7 @@ const (
 )
 
 // Version is overridden at build time through -ldflags -X.
-var Version = "0.2.8-test.ratelimit.1"
+var Version = "0.2.9-test.retry.1"
 
 // HostCallFunc invokes a CPA host callback and returns its raw JSON envelope.
 type HostCallFunc func(method string, payload []byte) ([]byte, error)

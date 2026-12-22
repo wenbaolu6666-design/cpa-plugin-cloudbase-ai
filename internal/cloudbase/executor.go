@@ -742,6 +742,9 @@ func statusForErrorCode(code string, fallback int) int {
 	if n, err := strconv.Atoi(strings.TrimSpace(code)); err == nil && n >= 400 && n <= 599 {
 		return n
 	}
+	if strings.Contains(strings.ToUpper(code), "TIMEOUT") || code == "request_timeout" {
+		return http.StatusGatewayTimeout
+	}
 	switch strings.ToLower(strings.TrimSpace(code)) {
 	case "ai_model_not_supported", "ai_model_disabled", "ai_model_not_enabled", "permission_denied", "forbidden":
 		return http.StatusForbidden
